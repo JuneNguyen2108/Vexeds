@@ -13,7 +13,7 @@
   const TYPE_WORDS = new Set(
     "void bool char short int long float double unsigned signed size_t int32_t uint32_t int8_t uint8_t int16_t uint16_t auto".split(" "),
   );
-  const DEVICE_TYPES = new Set("brain controller motor motor_group inertial touchled thread task timer".split(" "));
+  const DEVICE_TYPES = new Set("brain controller motor motor_group drivetrain inertial touchled thread task timer".split(" "));
   const UNSUPPORTED = new Set(
     "class struct union template goto try catch throw new delete typedef namespace operator virtual public private protected".split(" "),
   );
@@ -111,21 +111,55 @@
     out.push({ t: "nl", line, pos: n, end: n });
     return out;
   }
-  /* ---------- preprocessor: #define (object and function macros); other directives are ignored ---------- */
+  /* ---------- preprocessor: #define (object and function macros), #if / #ifdef / #else; other directives are ignored ---------- */
   function preprocess(raw) {
     const macros = new Map(),
-      toks = [];
+      toks = [],
+      ifs = []; // open #if blocks: { on: this branch is used, taken: a branch was used, outer: the code around it is used }
+    const using = () => ifs.every((q) => q.on);
+    /* The value of an #if line: a number or a #define name, with an optional ! and one comparison. */
+    const holds = (row, t) => {
+      const value = (list) => {
+        if (list[0]?.v === "!") return +!value(list.slice(1));
+        if (list[0]?.v === "defined") return +macros.has(list.find((q) => q.t === "id" && q.v !== "defined")?.v);
+        if (list.length === 1 && list[0].t === "num") return list[0].v;
+        if (list.length === 1 && list[0].t === "id") {
+          const m = macros.get(list[0].v);
+          if (!m) return 0;
+          if (!m.params && m.body.length === 1 && m.body[0].t === "num") return m.body[0].v;
+        }
+        throw new CppError("The simulator only understands simple #if lines, for example #if NAME or #if NAME == 1.", t.line);
+      };
+      const k = row.findIndex((q) => ["==", "!=", ">", "<", ">=", "<="].includes(q.v));
+      if (k < 0) return value(row) !== 0;
+      const a = value(row.slice(0, k)),
+        b = value(row.slice(k + 1));
+      return { "==": a === b, "!=": a !== b, ">": a > b, "<": a < b, ">=": a >= b, "<=": a <= b }[row[k].v];
+    };
     for (let i = 0; i < raw.length; i++) {
       const t = raw[i];
       if (t.t === "nl") continue;
       if (t.t !== "p" || t.v !== "#" || !t.fresh) {
-        toks.push(t);
+        if (using()) toks.push(t);
         continue;
       }
       const row = [];
       for (i++; raw[i].t !== "nl"; i++) row.push(raw[i]);
       const d = row[0]?.v;
-      if (d === "define") {
+      if (["if", "ifdef", "ifndef"].includes(d)) {
+        const outer = using(),
+          on = outer && (d === "if" ? holds(row.slice(1), t) : macros.has(row[1]?.v) === (d === "ifdef"));
+        ifs.push({ on, taken: on, outer, line: t.line });
+      } else if (["elif", "else", "endif"].includes(d)) {
+        const q = ifs.at(-1);
+        if (!q) throw new CppError(`This #${d} has no matching #if.`, t.line);
+        if (d === "endif") ifs.pop();
+        else {
+          q.on = q.outer && !q.taken && (d === "else" || holds(row.slice(1), t));
+          q.taken ||= q.on;
+        }
+      } else if (!using()) continue;
+      else if (d === "define") {
         const name = row[1];
         if (!name || name.t !== "id") throw new CppError("#define needs a name.", t.line);
         let k = 2,
@@ -140,6 +174,7 @@
       else if (!["include", "pragma", "region", "endregion"].includes(d))
         throw new CppError(`The simulator does not support "#${d ?? ""}".`, t.line);
     }
+    if (ifs.length) throw new CppError("This #if is never closed with #endif.", ifs.at(-1).line);
     const expand = (list, busy) => {
       const out = [];
       for (let i = 0; i < list.length; i++) {
@@ -195,6 +230,8 @@
   group("rotationUnits", "degrees deg turns rev");
   group("timeUnits", "msec sec seconds");
   group("directionType", "forward reverse fwd");
+  group("turnType", "left right");
+  group("distanceUnits", "mm cm inches");
   group("brakeType", "brake coast hold");
   group("axisType", "xaxis yaxis zaxis");
   group("color", "black white red green blue yellow orange purple cyan transparent violet blue_green yellow_green red_orange yellow_orange red_violet blue_violet none colorOff");
@@ -253,6 +290,10 @@
     brain: { programStop: [0, 0, VOID] },
   };
   METHODS.task = METHODS.thread;
+  METHODS.drivetrain = {
+    driveFor: [2, 6, VOID, true], turnFor: [2, 6, VOID, true], drive: [1, 3, VOID], turn: [1, 3, VOID], stop: [0, 1, VOID], setStopping: [1, 1, VOID],
+    setDriveVelocity: [2, 2, VOID], setTurnVelocity: [2, 2, VOID], setTimeout: [2, 2, VOID], isDone: [0, 0, BOOL], isMoving: [0, 0, BOOL],
+  };
   for (const k of Object.keys(METHODS)) METHODS[k] = bare(METHODS[k]);
   const PROPS = {
     brain: { Screen: "screen", Battery: "battery", Timer: "timer" },
@@ -345,7 +386,7 @@
       if (t.t !== "id") return false;
       if (["const", "static", "constexpr", "volatile", "extern", "inline"].includes(t.v) || TYPE_WORDS.has(t.v)) return true;
       if (find(t.v)) return false;
-      return enumTypes.has(t.v) || ((DEVICE_TYPES.has(t.v) || ["color", "directionType", "brakeType"].includes(t.v)) && peek(k + 1).v !== "(" && peek(k + 1).v !== "::");
+      return enumTypes.has(t.v) || ((DEVICE_TYPES.has(t.v) || ["color", "directionType", "brakeType", "turnType"].includes(t.v)) && peek(k + 1).v !== "(" && peek(k + 1).v !== "::");
     };
     function parseType() {
       const flags = {};
@@ -362,7 +403,7 @@
           if (!base || (base === INT && k === DBL)) base = k;
         } else if (!base && enumTypes.has(t.v)) base = enumTypes.get(t.v);
         else if (!base && DEVICE_TYPES.has(t.v)) base = T("dev", { name: t.v });
-        else if (!base && ["color", "directionType", "brakeType"].includes(t.v)) base = T("vex", { name: t.v });
+        else if (!base && ["color", "directionType", "brakeType", "turnType"].includes(t.v)) base = T("vex", { name: t.v });
         else break;
         p++;
       }
@@ -643,7 +684,7 @@
       if (is("(")) return call(t);
       if (functions.has(t.v)) return { js: `f_${t.v}`, type: T("fn", { fn: functions.get(t.v) }), tok: t };
       if (CONSTS[t.v]) return { js: CONSTS[t.v].js, type: CONSTS[t.v].type, tok: t };
-      if (["velocityUnits", "rotationUnits", "timeUnits", "directionType", "brakeType", "axisType", "color"].includes(t.v) && eat("::")) return primary();
+      if (["velocityUnits", "rotationUnits", "timeUnits", "directionType", "turnType", "distanceUnits", "brakeType", "axisType", "color"].includes(t.v) && eat("::")) return primary();
       const known = [...scopes.flatMap((m) => [...m.keys()]), ...functions.keys(), ...Object.keys(CONSTS), ...Object.keys(FUNCS), "wait"];
       soft(`"${t.v}" is not defined.${nearest(t.v, known)}`, t);
       return { js: "0", type: INT, lv: true, tok: t };
@@ -657,6 +698,11 @@
         return { js: `$.motor(${a[0]},${rev},${t.line})`, type: T("dev", { name }), tok: t };
       }
       if (name === "motor_group") return { js: `$.group([${a}])`, type: T("dev", { name }), tok: t };
+      if (name === "drivetrain") {
+        const sides = args.slice(0, 2).filter((x) => x.type.k === "dev" && ["motor", "motor_group"].includes(x.type.name));
+        if (sides.length < 2 || args.length > 7) soft("drivetrain() needs the left motor and the right motor first.", t);
+        return { js: `$.drivetrain(${a})`, type: T("dev", { name }), tok: t };
+      }
       if (name === "touchled") return { js: `$.touchled(${a[0] ?? 0},${t.line})`, type: T("dev", { name }), tok: t };
       if (name === "thread" || name === "task") {
         if (args[0]?.type.k !== "fn") soft(`${name}() needs the name of a function.`, t);
@@ -862,7 +908,8 @@
           init = conv(a[0], type, d.tok);
         }
         if (type.k === "auto") soft('"auto" needs a starting value.', d.tok);
-        if (d.ref) fail("The simulator supports references as function parameters only.", d.tok);
+        // A second name for a device (motor& DL = Left) is the same object; other references need a function parameter.
+        if (d.ref && (type.k !== "dev" || init === null)) fail("The simulator supports references to devices and as function parameters only.", d.tok);
         if (d.constant && init === null) soft(`"${d.name}" is const, so it needs a value here.`, d.tok);
         const sym = { kind: "var", type, js, constant: d.constant, num: d.constant ? num : u, line: d.tok.line };
         declare(d.name, sym, d.tok);

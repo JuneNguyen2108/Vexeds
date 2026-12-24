@@ -1,9 +1,10 @@
-/* Guide to the two Zenith programs: what each part does, a demo for it, and numbers worth changing.
+/* Guide to the Zenith programs: what each part does, a demo for it, and numbers worth changing.
    Part titles, notes and warnings in Vietnamese are read from the program's own comments (see parseParts). */
 "use strict";
 (() => {
   /* Start positions in field inches. yaw 0 looks toward the blue loading corner, +yaw turns left. */
   const START = { x: 62, z: 48.4, yaw: -Math.PI / 2 }, // Auto start: tuned so the shipped numbers reach the L4 post
+    START4 = { x: 62.1, z: 44.75, yaw: -Math.PI / 2 }, // Route 4 start: middle of the area where all three L4 bags land, as on the real robot
     OPEN = { x: 57, z: 55, yaw: 0 }, // free floor in front of the barrier
     LANE = { x: 66, z: 53, yaw: 0 }; // shooting lane, blue bags straight ahead
   /* Controller script: [controls held, milliseconds]. Everything is released between entries. */
@@ -41,6 +42,107 @@
     1: ["Yellow bag 1 on L4", "Túi vàng 1 lên L4"], 2: ["Yellow bag 2 on L4", "Túi vàng 2 lên L4"], 3: ["Yellow bag 3 on L4", "Túi vàng 3 lên L4"], 4: ["Leave L4, take bags", "Rời L4, ăn túi"],
     5: ["Square up on the wall", "Ép thẳng vào tường"], 6: ["First two shots", "Hai phát bắn đầu"], 7: ["Take and shoot, again and again", "Lặp: ăn túi rồi bắn"],
   };
+  /* Route 4 names its steps freely, for example stepPause("L4#2 RIGHT gyro"): [names for that label], and the phase for how a label starts. */
+  const LABELS = {
+    "P1 fwd 10cm": ["Forward", "Tiến"], "P1 LEFT 40": ["Turn left to the L4 post", "Quay trái về cột L4"], "P1 fwd to post": ["Forward, press on the post", "Tiến, ép vào cột"],
+    "P1 arm UP": ["Arm up: yellow bag 1", "Nâng tay: túi vàng 1"], "L4#1 arm DOWN": ["Arm down", "Hạ tay"],
+    "L4#2 back 30+": ["Back", "Lùi"], "L4#2 RIGHT gyro": ["Turn right to the bag", "Quay phải tới túi"], "L4#2 fwd 120+ pick": ["Forward, take the bag", "Tiến, ăn túi"], "L4#2 back 130+": ["Back", "Lùi"],
+    "L4#2 LEFT aim tower": ["Turn left, aim at the post", "Quay trái, nhắm vào cột"], "L4#2 fwd to tower": ["Forward, press on the post", "Tiến, ép vào cột"], "L4#2 arm UP": ["Arm up: yellow bag 2", "Nâng tay: túi vàng 2"], "L4#2 arm DOWN": ["Arm down", "Hạ tay"],
+    "L4#3 back 75": ["Back", "Lùi"], "L4#3 RIGHT gyro": ["Turn right to the bag", "Quay phải tới túi"], "L4#3 fwd 80+ pick": ["Forward, take the bag", "Tiến, ăn túi"], "L4#3 back 80+": ["Back", "Lùi"],
+    "L4#3 LEFT aim tower": ["Turn left, aim at the post", "Quay trái, nhắm vào cột"], "L4#3 fwd to tower": ["Forward, press on the post", "Tiến, ép vào cột"], "L4#3 arm UP (stays)": ["Arm up: yellow bag 3, arm stays up", "Nâng tay: túi vàng 3, tay giữ trên"],
+    "BAG1 back 80+": ["Back away from the post", "Lùi khỏi cột"], "BAG1 LEFT 65": ["Turn left", "Quay trái"], "BAG1 fwd 130": ["Forward to the wall", "Tiến về phía tường"], "BAG1 RIGHT to wall": ["Turn right, along the wall", "Quay phải, dọc theo tường"],
+    "BAG1 fwd onto wall": ["Forward, take color bag 1", "Tiến, ăn túi màu 1"], "BAG1 back 200": ["Back along the wall", "Lùi dọc tường"],
+    "P2 extra back+fire1": ["Back and SHOOT 1", "Lùi và BẮN 1"], "P2 fwd 40cm": ["Forward, take color bag 2", "Tiến, ăn túi màu 2"], "P2 wait bag 2": ["Wait for the bag", "Chờ túi vào"],
+    "P2 fwd 300 before #2": ["A little more forward", "Tiến thêm một chút"], "P2 back40 + fire2": ["Back and SHOOT 2", "Lùi và BẮN 2"],
+    "P3 #%d fwd 55cm+300": ["Forward, take a bag", "Tiến, ăn túi"], "P3 #%d wait": ["Short wait", "Chờ một chút"], "P3 #%d back+shoot": ["Back and SHOOT", "Lùi và BẮN"],
+  };
+  const GROUPS = [
+    [/^(P1|L4#1)\b/, PHASES[1]], [/^L4#2\b/, PHASES[2]], [/^L4#3\b/, PHASES[3]], [/^BAG1\b/, ["Color bag 1 along the wall", "Túi màu 1 dọc tường"]],
+    [/^P2\b/, ["First two shots", "Hai phát bắn đầu"]], [/^P3\b/, PHASES[7]],
+  ];
+  /* Splits a function body into statements. A line can hold several, and a statement can run over several lines. */
+  function statements(lines, from, to) {
+    const out = [];
+    let text = "",
+      line = 0,
+      depth = 0,
+      quote = "";
+    const push = () => {
+      if (text.trim()) out.push({ line, text: text.trim().replace(/\s+/g, " ") });
+      text = "";
+    };
+    for (let i = from; i < to; i++) {
+      for (let k = 0; k < lines[i].length; k++) {
+        const c = lines[i][k];
+        if (!text.trim() && /\S/.test(c)) line = i + 1;
+        text += c;
+        if (quote) {
+          if (c === "\\") text += lines[i][++k] ?? "";
+          else if (c === quote) quote = "";
+        } else if (c === '"' || c === "'") quote = c;
+        else if (c === "(") depth++;
+        else if (c === ")") depth--;
+        else if (!depth && ";{}".includes(c)) push();
+      }
+      text += " ";
+    }
+    push();
+    return out;
+  }
+  /* A route whose autoRoutine() holds the steps itself (Route 4). Functions it calls that have steps are read in place;
+     the start of each label tells which phase a step belongs to. */
+  function parseInline(lines, range) {
+    const phases = [];
+    let phase = null,
+      step = null,
+      looped = false,
+      format = "";
+    const walk = (fn, seen) => {
+      const r = range(fn);
+      let depth = 0,
+        loopAt = -1; // how deep the braces are, and where the loop with steps started
+      for (const s of statements(lines, r[0] + 1, r[1])) {
+        const text = s.text.replace(/^if \(!autoAborted\) /, "");
+        if (/^(while|for)\b/.test(text) && loopAt < 0) {
+          looped = true;
+          loopAt = depth;
+          step = null;
+        }
+        if (text.endsWith("{")) depth++;
+        if (text.endsWith("}") && --depth === loopAt) {
+          looped = false;
+          loopAt = -1;
+          step = null;
+        }
+        format = /^sn?printf\([^"]*"([^"]*)"/.exec(text)?.[1] ?? format;
+        const m = /^stepPause\(\s*("([^"]*)"|\w+)\s*(?:,\s*(.*?))?\);$/.exec(text);
+        if (m) {
+          const label = m[2] ?? format,
+            k = GROUPS.findIndex(([q]) => q.test(label)),
+            key = k < 0 ? label.split(" ")[0] : k;
+          if (!phase || phase.key !== key) {
+            step = null;
+            phases.push((phase = { key, name: "part" + (phases.length + 1), n: phases.length + 1, names: GROUPS[k]?.[1], line: s.line, end: s.line, steps: [] }));
+          }
+          const loops = phase.steps.filter((q) => q.loop).length;
+          phase.steps.push((step = { id: looped ? "S." + (loops + 1) : `P${phase.n}.${phase.steps.length + 1}`, label, names: LABELS[label] || [label, label], fn, line: s.line, code: [], loop: looped }));
+          if (m[3] && m[3] !== "0") step.code.push({ line: s.line, text: `pauseMs(${m[3]});` });
+          continue;
+        }
+        const call = /^(\w+)\(\);$/.exec(text)?.[1];
+        if (call && !seen.includes(call) && range(call) && lines.slice(...range(call)).some((l) => /\bstepPause\(/.test(l))) {
+          step = null;
+          walk(call, [...seen, call]);
+          step = null;
+        } else if (step && /^\w/.test(text) && /[(=]/.test(text) && !/^(if|else|while|for|sn?printf|return|break|switch|char|int|bool)\b/.test(text)) {
+          step.code.push({ line: s.line, text });
+          phase.end = s.line;
+        }
+      }
+    };
+    walk("autoRoutine", ["autoRoutine"]);
+    return phases;
+  }
   /* Reads the Auto route from the program: the phase functions in the order autoRoutine() calls them, and in each one
      the steps (stepPause labels) with the statements that belong to them. Works on edited programs too. */
   function parseSteps(source) {
@@ -52,6 +154,7 @@
     };
     const root = range("autoRoutine");
     if (!root) return [];
+    if (lines.slice(...root).some((l) => /\bstepPause\(/.test(l))) return parseInline(lines, range);
     const phases = [];
     for (let i = root[0] + 1; i < root[1]; i++) {
       const name = /^\s*(\w+)\(\);/.exec(lines[i])?.[1],
@@ -78,7 +181,7 @@
         if (m) {
           const label = m[2] ?? format,
             id = /^P\d+\.\d+/.exec(label)?.[0] || (looped ? "S." + (steps.filter((q) => q.loop).length + 1) : label);
-          steps.push((step = { id, label, line: from, code: [], loop: looped }));
+          steps.push((step = { id, label, fn: name, line: from, code: [], loop: looped }));
           if (m[3] && m[3] !== "0") step.code.push({ line: from, text: `pauseMs(${m[3]});` });
         } else if (step && /^\w[\w.]*(\(| = )/.test(stmt) && !/^(if|while|for|snprintf|return|break|switch)\b/.test(stmt)) step.code.push({ line: from, text: stmt });
       }
@@ -395,6 +498,7 @@
       11: "Once the light warns, it keeps blinking until restart. Change the battery.", 12: "R Up does nothing during a shot, while the arm moves, or when it is already up.",
       13: "calibrateAll must come before the buttons are connected.",
     },
+    auto4: {},
     auto: {
       1: "The ports must match the driver program.", 2: "These numbers were measured on this robot and field. Measure again after changing wheels or battery.",
       3: "If it turns too far, lower TURN_MAX_SPEED first.", 4: "Change ARM_SIGN only if the arm moves the wrong way.", 5: "To stop Auto at once, press F Down.",
@@ -406,8 +510,9 @@
     },
   };
   window.ZenithGuide = { STEPS, PHASES, parseSteps,
-    parts: { auto, driver }, care, parseParts, START, OPEN, LANE,
+    parts: { auto, auto4: [], driver }, care, parseParts, START, STARTS: { auto: START, auto4: START4 }, OPEN, LANE,
     // Ground travel of the left and right side per wheel turn. "tuned" is the robot each program was trimmed for.
-    drift: { auto: { tuned: [1.125, 0.9], equal: [1, 1] }, driver: { tuned: [0.9, 1.125], equal: [1, 1] } },
+    // Route 4: the real robot drives about 1.9 mm for each mm in the code, measured in the test videos.
+    drift: { auto: { tuned: [1.125, 0.9], equal: [1, 1] }, auto4: { tuned: [1.9, 1.9], equal: [1.9, 1.9] }, driver: { tuned: [0.9, 1.125], equal: [1, 1] } },
   };
 })();

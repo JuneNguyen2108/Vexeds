@@ -27,7 +27,10 @@
     };
     const fmt = (v, d = 0) => (Object.is(Math.round(v * 10 ** d), -0) ? 0 : v).toFixed(d);
     /* ---------- state ---------- */
-    const STORE = "zenith-code-lab-1";
+    const STORE = "zenith-code-lab-1",
+      PROGRAMS = ["auto", "auto4", "driver"], // Auto Route 3, Auto Route 4, Driver
+      NAMES = { auto: "Auto Route 3", auto4: "Auto Route 4", driver: "Driver" },
+      isAuto = (name) => name !== "driver";
     const saved = (() => {
       try {
         return JSON.parse(localStorage.getItem(STORE)) || {};
@@ -37,9 +40,9 @@
     })();
     const text = (v, d) => (typeof v === "string" && v.length < 2e6 ? v : d);
     const state = {
-      program: saved.program === "driver" ? "driver" : "auto",
-      source: { auto: text(saved.auto, sources.auto.text), driver: text(saved.driver, sources.driver.text) },
-      part: { auto: 0, driver: 1 }, // the first parts that have something to run
+      program: PROGRAMS.includes(saved.program) ? saved.program : "auto",
+      source: Object.fromEntries(PROGRAMS.map((k) => [k, text(saved[k], sources[k].text)])),
+      part: { auto: 0, auto4: 0, driver: 1 }, // the first parts that have something to run
       lang: saved.lang === "vi" ? "vi" : "en",
       tab: "",
       snippet: new Map(),
@@ -47,7 +50,7 @@
       allNumbers: false,
       why: false,
     };
-    const defaults = { battery: null, balance: "tuned", loads: true, compare: true, start: { ...guide.START } };
+    const defaults = { battery: null, balance: "tuned", loads: true, compare: true, starts: structuredClone(guide.STARTS) }; // each Auto route has its own start position
     const options = structuredClone(defaults);
     let saveTimer = 0;
     const save = () => {
@@ -55,7 +58,7 @@
       saveTimer = setTimeout(() => {
         try {
           const keep = { program: state.program, lang: state.lang };
-          for (const k of ["auto", "driver"]) if (state.source[k] !== sources[k].text) keep[k] = state.source[k];
+          for (const k of PROGRAMS) if (state.source[k] !== sources[k].text) keep[k] = state.source[k];
           localStorage.setItem(STORE, JSON.stringify(keep));
         } catch {
           // private mode or full storage: edits simply last until the page closes
@@ -65,7 +68,7 @@
     const src = () => state.source[state.program];
     const original = () => sources[state.program].text;
     const originalNumbers = {};
-    for (const k of ["auto", "driver"]) originalNumbers[k] = new Map(compile(sources[k].text).constants.map((c) => [c.name, { ...c, text: sources[k].text.slice(c.pos, c.end) }]));
+    for (const k of PROGRAMS) originalNumbers[k] = new Map(compile(sources[k].text).constants.map((c) => [c.name, { ...c, text: sources[k].text.slice(c.pos, c.end) }]));
     let built = compile(src()),
       parts = guide.parseParts(src());
     const info = () => guide.parts[state.program];
@@ -80,7 +83,7 @@
     let lines = [],
       blockAt = [],
       rowH = 19,
-      breakpoints = { auto: new Set(), driver: new Set() },
+      breakpoints = Object.fromEntries(PROGRAMS.map((k) => [k, new Set()])),
       marks = { now: 0, stack: new Set(), errors: new Map() },
       drawn = "";
     const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -312,7 +315,7 @@
       sel.value = String(state.part[state.program]);
       $("clPrev").disabled = !p || state.part[state.program] === 0;
       $("clNext").disabled = !p || state.part[state.program] >= parts.length - 1;
-      for (const k of ["auto", "driver"]) $("cl_" + k).setAttribute("aria-pressed", String(state.program === k));
+      for (const k of PROGRAMS) $("cl_" + k).setAttribute("aria-pressed", String(state.program === k));
       for (const k of ["en", "vi"]) $("cl_" + k).setAttribute("aria-pressed", String(state.lang === k));
       const edited = src() !== original();
       $("clEdited").hidden = !edited;
@@ -321,7 +324,8 @@
         more = $("clMore");
       more.replaceChildren();
       if (!p) {
-        card.replaceChildren(el("p", {}, 'This file has no "PHẦN" headings, so there are no parts to pick. You can still edit it and run the whole program.'));
+        if (state.program === "auto4" && !edited) card.replaceChildren(el("p", {}, "Route 4 has no lesson parts. Use the Path tab to follow the robot and the Code tab to edit. The simulation options are below."));
+        else card.replaceChildren(el("p", {}, 'This file has no "PHẦN" headings, so there are no parts to pick. You can still edit it and run the whole program.'));
         return;
       }
       const d = demoOf(),
@@ -404,7 +408,8 @@
       marks = { now: 0, stack: new Set(), errors: new Map() };
       rebuildNow();
       if (part()) goTo(part().line);
-      setTab(name === "auto" ? "path" : "parts");
+      optionInputs();
+      setTab(isAuto(name) ? "path" : "parts");
       renderResults();
       save();
     }
@@ -414,13 +419,13 @@
       trail = null; // where the running program is: { phase, step, cycle }
     const pathBox = $("clPath"),
       pathRows = new Map();
-    const titleOf = (step) => guide.STEPS[step.id]?.[state.lang === "vi" ? 1 : 0] || step.label.replace(/^P\d+\.\d+\s*/, "");
+    const titleOf = (step) => (step.names || guide.STEPS[step.id])?.[state.lang === "vi" ? 1 : 0] || step.label.replace(/^P\d+\.\d+\s*/, "");
     const UNIT = [[/_CM$/, "cm"], [/_MS$|MSEC$/, "ms"], [/_DEG$|_POS\d?$|_UP\d?_POS$/, "°"], [/SPEED/, "%"]];
     function stepRow(phase, i, cycle = 0) {
       const step = phase.steps[i],
         names = new Set(step.code.flatMap((c) => c.text.match(/\b[A-Z][A-Z0-9_]{3,}\b/g) || []));
       // the side trims and tiny rests are the same everywhere; they stay in the Parts tab
-      const nums = cycle > 1 ? [] : built.constants.filter((c) => names.has(c.name) && typeof c.value === "number" && !/_(LEFT|RIGHT)$|REST_MS$/.test(c.name));
+      const nums = cycle > 1 ? [] : built.constants.filter((c) => names.has(c.name) && typeof c.value === "number" && !/_(LEFT|RIGHT)$|REST_MS$|^L4_PAUSE_MS$/.test(c.name));
       const time = el("time"),
         code = step.code.map((c) => el("code", { data: { line: c.line } }, c.text));
       const row = el("div", { class: "clStep" },
@@ -428,7 +433,7 @@
         el("button", { type: "button", class: "clDo", title: `Open line ${step.line} in the code`, onclick: () => (setTab("code"), goTo(step.line)) }, el("b", {}, titleOf(step)), ...code),
         el("div", { class: "clSet" }, time,
           ...nums.map((c) => {
-            const was = originalNumbers.auto.get(c.name);
+            const was = originalNumbers[state.program].get(c.name);
             return el("label", { title: c.name, class: was && was.value !== c.value ? "changed" : "" },
               el("input", {
                 type: "number", step: "any", value: String(c.value), "aria-label": `${c.name}, step ${step.id}`, data: { name: c.name, line: step.line },
@@ -445,7 +450,7 @@
       return row;
     }
     function renderPath() {
-      if (state.program !== "auto") return;
+      if (!isAuto(state.program)) return;
       const f = document.activeElement?.closest?.("#clPath input")?.dataset,
         top = pathBox.scrollTop;
       route = guide.parseSteps(src());
@@ -453,12 +458,12 @@
       const cycles = Math.max(1, trail?.cycle || 0);
       pathBox.replaceChildren(
         ...(route.length
-          ? route.map((p) => {
+          ? route.map((p, at) => {
               const plain = p.steps.map((q, i) => i).filter((i) => !p.steps[i].loop),
                 loop = p.steps.map((q, i) => i).filter((i) => p.steps[i].loop);
               return el("section", { data: { phase: p.name } },
-                el("header", {}, el("h3", {}, `P${p.n || "?"}`), el("span", {}, guide.PHASES[p.n]?.[state.lang === "vi" ? 1 : 0] || p.name),
-                  el("button", { type: "button", class: "clPlay", "aria-label": `Run from the start to the end of P${p.n}`, title: "Run up to the end of this phase", onclick: () => runDemo({ kind: "route", from: "autoRoutine", to: p.name, view: "field", title: `Auto up to P${p.n}`, seconds: 60 }, true) }, "▶")),
+                el("header", {}, el("h3", {}, `P${p.n || "?"}`), el("span", {}, (p.names || guide.PHASES[p.n])?.[state.lang === "vi" ? 1 : 0] || p.name),
+                  el("button", { type: "button", class: "clPlay", "aria-label": `Run from the start to the end of P${p.n}`, title: "Run up to the end of this phase", onclick: () => runDemo({ kind: "route", from: "autoRoutine", ...upTo(p, route[at + 1]), view: "field", title: `${NAMES[state.program]} up to P${p.n}`, seconds: 60 }, true) }, "▶")),
                 ...plain.map((i) => stepRow(p, i)),
                 ...Array.from({ length: loop.length ? cycles : 0 }, (_, c) => loop.map((i) => stepRow(p, i, c + 1))).flat());
             })
@@ -467,17 +472,20 @@
       pathBox.scrollTop = top;
       if (f) pathBox.querySelector(`input[data-name="${f.name}"][data-line="${f.line}"]`)?.focus({ preventScroll: true });
     }
+    /* Where "run up to the end of this phase" stops: at the end of the phase function, or at the first step after the phase. */
+    const upTo = (p, next) => (p.key === undefined ? { to: p.name } : { to: null, before: next?.steps[0].label });
     let handsOn = 0; // the reader scrolled by hand: leave the list alone for a moment
     for (const t of ["wheel", "touchmove", "pointerdown"]) pathBox.addEventListener(t, () => (handsOn = performance.now()), { passive: true });
-    /* The frame of the phase function that is running, never a helper it calls. */
-    const phaseFrame = (at) => at.find((f) => route.some((p) => p.name === f.name));
+    /* The frame of the function with the steps that is running, never a helper it calls. */
+    const phaseFrame = (at) => at.findLast((f) => route.some((p) => p.steps.some((q) => q.fn === f.name)));
+    const frames = (task) => (task?.stack || []).map((f, i, all) => ({ name: f.name, line: all[i + 1]?.from ?? task.line }));
     function followPath(at, time) {
       const f = phaseFrame(at);
       if (!f) return;
-      const phase = route.find((p) => p.name === f.name),
-        i = phase.steps.findLastIndex((q) => q.line <= f.line);
-      if (i < 0) return;
-      const step = phase.steps[i];
+      const phase = route.findLast((p) => p.steps.some((q) => q.fn === f.name && q.line <= f.line));
+      if (!phase) return;
+      const i = phase.steps.findLastIndex((q) => q.fn === f.name && q.line <= f.line),
+        step = phase.steps[i];
       if (trail?.phase !== phase || trail.step !== i) {
         const cycle = !step.loop ? 0 : trail?.phase !== phase || !trail.cycle ? 1 : i < trail.step ? trail.cycle + 1 : trail.cycle;
         const old = trail?.row;
@@ -540,7 +548,7 @@
       const rt = new RobotRuntime(lab, pad, {
         battery: options.battery ?? demo.battery ?? 100,
         drift: guide.drift[program][options.balance],
-        autoLoad: options.loads && program === "auto",
+        autoLoad: options.loads && isAuto(program),
       });
       return { rt, r, program, demo };
     }
@@ -552,7 +560,8 @@
         d = s.demo,
         made = makeRun(source, d, codeText);
       if (made.errors) return made.errors;
-      const pose = d.kind === "route" ? options.start : d.pose;
+      const pose = d.kind === "route" ? options.starts[s.program] : d.pose;
+      s.stopAt = d.before ? guide.parseSteps(source).flatMap((p) => p.steps).find((q) => q.label === d.before) : null;
       lab.ended = null;
       made.rt.place({ pose, preload: d.kind === "route" || !!d.preload, ready: d.kind === "snippet", view: d.view || "field", keepCamera: s.shown });
       s.shown = true;
@@ -596,7 +605,7 @@
       if (d.inputs) queue(d.inputs);
       if (s.pass === "main") {
         rt.breakpoints = breakpoints[s.program];
-        if (s.program === "auto") resetPath();
+        if (isAuto(s.program)) resetPath();
       }
     }
     function queue(script) {
@@ -640,6 +649,7 @@
         s.saw ||= on;
         return settle(s.saw && !on, 300) || !rt.running || t > 60000;
       }
+      if (s.stopAt && frames(rt.main).some((f) => f.name === s.stopAt.fn && f.line >= s.stopAt.line)) return true;
       // Whole route: stop at the time limit, or a moment after autoRoutine goes to its final blinking.
       return t >= (d.seconds || 60) * 1000 || !rt.running || settle(rt.watches.get("autoRunning")?.() === false && t > 300, 1500);
     }
@@ -680,7 +690,7 @@
       const errors = beginPass(needBase ? "base" : "main");
       if (errors) return fail(errors);
       if (demo.tab) setTab(demo.tab);
-      else if (whole && s.program === "auto" && !["path", "code", "live"].includes(state.tab)) setTab("path");
+      else if (whole && isAuto(s.program) && !["path", "code", "live"].includes(state.tab)) setTab("path");
       $("labBar").hidden = false;
       document.body.classList.add("lab-session");
       if (window.robotLabUI.space() !== "pad") window.robotLabUI.at("code");
@@ -690,7 +700,7 @@
     }
     /* startUp: show the whole start-up routine first, like switching on the real robot. */
     function runAll(startUp = false) {
-      if (state.program === "auto") runDemo({ kind: "route", from: "autoRoutine", to: null, seconds: 60, view: "field", title: "Full 60-second Auto", startUp }, true);
+      if (isAuto(state.program)) runDemo({ kind: "route", from: "autoRoutine", to: null, seconds: 60, view: "field", title: `${NAMES[state.program]}, full 60 seconds`, startUp }, true);
       else {
         runDemo({ kind: "driver", manual: true, pose: guide.LANE, view: "follow", title: "Driver program", startUp }, true);
         if (session?.demo.manual) openPad(true);
@@ -732,7 +742,7 @@
       if (!s?.rt) return;
       window.RobotPad.pollGamepad();
       // After the end of Auto the program keeps blinking the LED, until Stop or Exit.
-      const blinking = s.phase === "done" && s.program === "auto" && s.demo.kind === "route" && !s.demo.to && s.rt.running && s.rt.watches.get("autoRunning")?.() === false;
+      const blinking = s.phase === "done" && isAuto(s.program) && s.demo.kind === "route" && !s.demo.to && !s.demo.before && s.rt.running && s.rt.watches.get("autoRunning")?.() === false;
       if ((s.phase !== "done" || blinking) && !s.hold) {
         const quick = s.fast || s.phase === "skip",
           stop = performance.now() + (quick ? 28 : 14);
@@ -823,7 +833,7 @@
     /* Auto's main() sits in its own loop only while it waits for the LED. */
     function waitsForTouch(s) {
       const rt = s.rt;
-      return s.program === "auto" && /Touch the LED/i.test(rt.screen.rows.join(" ")) && rt.main?.stack.length === 1;
+      return isAuto(s.program) && /Touch the LED/i.test(rt.screen.rows.join(" ")) && rt.main?.stack.length === 1;
     }
     /* The color always comes from the program. The words come from what the program is doing. */
     function ledMeaning(s) {
@@ -925,18 +935,18 @@
       const note = rt.notes.at(-1),
         fresh = note && rt.time - note.t < 2600 && !s.fast,
         held = st.time < st.noticeUntil ? st.notice : "",
-        line = s.fast || s.phase === "skip" || s.phase === "boot" ? status : fresh ? note.text : held || (trail?.row && s.program === "auto" && s.phase === "play" ? titleOf(trail.row.step) : rt.screen.rows[0].trim());
+        line = s.fast || s.phase === "skip" || s.phase === "boot" ? status : fresh ? note.text : held || (trail?.row && isAuto(s.program) && s.phase === "play" ? titleOf(trail.row.step) : rt.screen.rows[0].trim());
       $("hudAction").hidden = !line;
       if ($("hudAction").textContent !== line) $("hudAction").textContent = line;
       // where is the program?
       const task = rt.paused || rt.main,
         stack = task?.stack || [];
-      const at = stack.map((f, i) => ({ name: f.name, line: stack[i + 1]?.from ?? task.line })),
+      const at = frames(task),
         max = lines.length,
         p = s.whole ? null : parts.find((q) => q.n === s.part);
       const live = at.length && s.program === state.program && s.phase !== "skip" && (s.phase !== "boot" || s.hold) && !s.fast,
         broke = s.hold && s.broke,
-        auto = s.program === "auto" && s.demo.kind === "route";
+        auto = isAuto(s.program) && s.demo.kind === "route";
       let focus = null;
       if (live && auto && s.phase === "play") followPath(at, t);
       if (live) {
@@ -1131,7 +1141,7 @@
       for (const t of TABS) {
         $("clTab_" + t).setAttribute("aria-selected", String(t === name));
         $("clTab_" + t).tabIndex = t === name ? 0 : -1;
-        $("clTab_" + t).hidden = t === "path" && state.program !== "auto";
+        $("clTab_" + t).hidden = t === "path" && !isAuto(state.program);
         $("clPane_" + t).hidden = t !== name;
       }
       if (name === "code") {
@@ -1154,8 +1164,7 @@
         $("clTab_" + state.tab).focus();
       });
     }
-    $("cl_auto").addEventListener("click", () => setProgram("auto"));
-    $("cl_driver").addEventListener("click", () => setProgram("driver"));
+    for (const k of PROGRAMS) $("cl_" + k).addEventListener("click", () => setProgram(k));
     for (const k of ["en", "vi"])
       $("cl_" + k).addEventListener("click", () => {
         state.lang = k;
@@ -1181,7 +1190,7 @@
       if (session) leave();
       setSource(t);
       selectPart(0);
-      say(`Opened ${f.name} in place of the ${state.program === "auto" ? "Auto" : "Driver"} program.`);
+      say(`Opened ${f.name} in place of the ${NAMES[state.program]} program.`);
     });
     $("clSave").addEventListener("click", () => {
       closeMenu();
@@ -1205,15 +1214,17 @@
       if (!$("clFile").contains(e.target)) closeMenu();
     });
     /* options */
+    const startOf = () => options.starts[state.program] || options.starts.auto;
     const optionInputs = () => {
       $("clBattery").value = options.battery ?? 100;
       $("clBatteryOut").textContent = options.battery === null ? "set by demo" : options.battery + "%";
       $("clBalance").value = options.balance;
       $("clLoads").checked = options.loads;
       $("clCompare").checked = options.compare;
-      $("clStartX").value = options.start.x;
-      $("clStartZ").value = options.start.z;
-      $("clStartYaw").value = Math.round((-options.start.yaw * 180) / Math.PI * 10) / 10;
+      const start = startOf();
+      $("clStartX").value = start.x;
+      $("clStartZ").value = start.z;
+      $("clStartYaw").value = Math.round((-start.yaw * 180) / Math.PI * 10) / 10;
     };
     $("clBattery").addEventListener("input", (e) => {
       options.battery = Number(e.target.value);
@@ -1230,8 +1241,8 @@
         const v = e.target.valueAsNumber;
         if (Number.isFinite(v)) {
           const c = Math.max(limits[k][0], Math.min(limits[k][1], v));
-          if (k === "Yaw") options.start.yaw = (-c * Math.PI) / 180;
-          else options.start[k.toLowerCase()] = c;
+          if (k === "Yaw") startOf().yaw = (-c * Math.PI) / 180;
+          else startOf()[k.toLowerCase()] = c;
         }
         optionInputs();
       });
@@ -1296,7 +1307,7 @@
       const code = src().replace(/\/\/.*$/gm, ""),
         jobs = {};
       for (const m of code.matchAll(/\.Button(\w+)\.(pressed|released)\s*\(\s*(\w+)/g)) jobs[m[1]] = JOBS[m[3]] || m[3] + "()";
-      for (const m of code.matchAll(/\.Button(\w+)\.pressing/g)) jobs[m[1]] ??= (state.program === "auto" ? AUTO_JOBS : FIXED)[m[1]] || "Read by the program";
+      for (const m of code.matchAll(/\.Button(\w+)\.pressing/g)) jobs[m[1]] ??= (isAuto(state.program) ? AUTO_JOBS : FIXED)[m[1]] || "Read by the program";
       for (const m of code.matchAll(/(\w+)\s*=\s*\w+\.Axis([ABCD])\.(?:position|value)/g)) jobs[m[2]] = /turn/i.test(m[1]) ? "Turn" : /drive|fwd|forward/i.test(m[1]) ? "Drive" : "Read by the program";
       return jobs;
     }
@@ -1464,7 +1475,7 @@
     renderPath();
     renderPadLabels();
     $("clFollow").checked = true;
-    setTab(state.program === "auto" ? "path" : "parts");
+    setTab(isAuto(state.program) ? "path" : "parts");
     renderResults();
     window.addEventListener("robotlab:drawer", (e) => {
       if (e.detail !== "Code") return;

@@ -197,6 +197,60 @@
       yield* spinFor(this.motors, a);
     }
   }
+  /* drivetrain(left, right, wheel travel, track width, wheel base, unit, gear ratio), as in VEXcode. A turn uses the
+     diagonal of track width and wheel base, because the wheels run on a circle through the four corners. */
+  const MM = { mm: 1, cm: 10, inches: 25.4 };
+  class Drivetrain {
+    constructor(left, right, travel = 200, track = 173, base = 76, unit = "mm", gear = 1) {
+      this.motors = [left, right].flatMap((m) => m.motors || [m]);
+      this.sides = [left, right].flatMap((m, i) => (m.motors || [m]).map(() => (i ? -1 : 1)));
+      this.perMm = (360 * gear) / (travel * MM[unit]);
+      this.perDeg = (Math.PI * Math.hypot(track, base) * gear) / travel;
+      this.pct = { drive: 50, turn: 50 };
+    }
+    setDriveVelocity(v, unit) {
+      this.pct.drive = toPct(v, unit);
+    }
+    setTurnVelocity(v, unit) {
+      this.pct.turn = toPct(v, unit);
+    }
+    setStopping(mode) {
+      for (const m of this.motors) m.setStopping(mode);
+    }
+    setTimeout() {}
+    stop(mode) {
+      for (const m of this.motors) m.stop(mode);
+    }
+    isDone() {
+      return this.motors.every((m) => m.isDone());
+    }
+    isMoving() {
+      return this.motors.some((m) => m.isSpinning());
+    }
+    run(kind, sign, v, unit) {
+      this.motors.forEach((m, i) => m.spin(sign * (kind === "turn" ? this.sides[i] : 1) < 0 ? "reverse" : "forward", v ?? this.pct[kind], v === undefined ? "percent" : unit));
+    }
+    drive(direction, v, unit) {
+      this.run("drive", direction === "reverse" ? -1 : 1, v, unit);
+    }
+    turn(direction, v, unit) {
+      this.run("turn", direction === "left" ? -1 : 1, v, unit);
+    }
+    *driveFor(...a) {
+      const sign = typeof a[0] === "string" && a.shift() === "reverse" ? -1 : 1,
+        [distance, unit, ...rest] = a;
+      yield* this.go("drive", sign * distance * (MM[unit] || 1) * this.perMm, rest);
+    }
+    *turnFor(...a) {
+      const sign = typeof a[0] === "string" && a.shift() === "left" ? -1 : 1,
+        [angle, unit, ...rest] = a;
+      yield* this.go("turn", sign * toDeg(angle, unit) * this.perDeg, rest);
+    }
+    *go(kind, deg, rest) {
+      for (const m of this.motors) m.setVelocity(this.pct[kind], "percent");
+      yield* move(this.motors, this.motors.map((m, i) => m.position("degrees") + deg * (kind === "turn" ? this.sides[i] : 1)), rest);
+    }
+  }
   class Screen {
     constructor() {
       this.clearScreen();
@@ -357,6 +411,9 @@
     }
     group(motors) {
       return new MotorGroup(motors);
+    }
+    drivetrain(...a) {
+      return new Drivetrain(...a);
     }
     touchled(port, line) {
       if (port !== 10) this.note(`Port ${port} has no Touch LED. It is plugged into port 10.`, line);
