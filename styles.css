@@ -498,16 +498,6 @@ h1 {
 }
 .timeline select,
 .side select,
-.refHead input {
-  border: 1px solid var(--line);
-  background: #fff;
-  border-radius: 8px;
-  color: var(--ink);
-  padding: 9px;
-  min-height: 42px;
-  font-size: 16px;
-  min-width: 0;
-}
 .timeline select {
   font-size: 13px;
   padding: 7px;
@@ -733,9 +723,9 @@ h1 {
   font-weight: 780;
   line-height: 1.2;
 }
-.partInfo select {
-  width: 100%;
-  max-width: 100%;
+#pieceBox:not([hidden]) {
+  display: grid;
+  gap: 8px;
 }
 .partFacts {
   font-size: 11px;
@@ -814,15 +804,6 @@ h1 {
 }
 .panel details p {
   margin-top: 8px;
-}
-.auditList {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-  padding-left: 18px;
-}
-.auditList li {
-  margin: 6px 0;
 }
 .settingRow {
   display: flex;
@@ -903,80 +884,6 @@ h1 {
   font-weight: 700;
   box-shadow: 0 2px 6px #0001;
   pointer-events: none;
-}
-.refDialog {
-  width: min(1120px, 96vw);
-  height: min(92dvh, 1000px);
-  max-width: none;
-  max-height: none;
-  padding: 0;
-  margin: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 18px 80px #0005;
-  overflow: hidden;
-  background: #fff;
-}
-.refDialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-.refDialog::backdrop {
-  background: #10182099;
-}
-.refHead {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-}
-.refHead strong {
-  flex: 1 1 100%;
-  font-size: 14px;
-  line-height: 1.2;
-}
-.refHead input {
-  width: 74px;
-  text-align: center;
-}
-.refHead #refClose {
-  margin-left: auto;
-}
-.refBody {
-  min-height: 0;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #edf0f3;
-  overflow: auto;
-  touch-action: pan-x pan-y pinch-zoom;
-}
-.refBody img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-}
-.refFoot {
-  flex: none;
-  padding: 9px 12px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-.refBody.enlarged {
-  display: block;
-}
-.refBody.enlarged img {
-  max-width: none;
-  max-height: none;
-  width: 160%;
-  height: auto;
-}
-.refHead .btn {
-  min-height: 44px;
 }
 body.wide header,
 body.wide .modebar,
@@ -1235,14 +1142,6 @@ body.portrait .workspace {
   .soloNote {
     top: 56px;
     left: 10px;
-    font-size: 10px;
-  }
-  .refDialog {
-    width: 98vw;
-    height: 94dvh;
-    border-radius: 10px;
-  }
-  .refFoot {
     font-size: 10px;
   }
 }
@@ -2163,19 +2062,1562 @@ body.clean .freeControls {
   }
 }
 
-.refBody [hidden] {
-  display: none !important;
+/* V24 Code Lab, run bar and controller panel */
+.dock {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
-#drawingStatus {
-  padding: 24px;
-  text-align: center;
+.workspace.drawer-open.code-open {
+  grid-template-columns: minmax(0, 1fr) minmax(440px, 50%);
+}
+.labBar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  background: #fff;
+}
+.labBar .btn {
+  min-width: 62px;
+}
+.labBar select {
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 7px;
+  min-height: 42px;
+  font-size: 13px;
+}
+.labInfo {
+  flex: 1 1 130px;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 12px;
   color: var(--muted);
 }
-#drawingRetry {
-  margin: 0 auto 20px;
+.labInfo b {
+  color: var(--ink);
+  font-weight: 700;
 }
-#refBody:has(#drawingMessage:not([hidden])) {
+#labClock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.codePanel button:focus-visible,
+.codePanel textarea:focus-visible,
+.padPanel button:focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 1px;
+}
+.clTop,
+.clPick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.clPick select {
+  flex: 1 1 170px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.clPick > .btn {
+  width: 42px;
+  padding: 0;
+  font-size: 20px;
+}
+.clSeg {
+  display: inline-flex;
+  background: #eceff2;
+  border-radius: 9px;
+  padding: 3px;
+  gap: 3px;
+}
+.clSeg button,
+.padViews button {
+  border: 0;
+  background: transparent;
+  color: #4d5762;
+  border-radius: 7px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.clSeg.small button {
+  padding: 0 10px;
+  font-size: 12px;
+}
+.clSeg button[aria-pressed="true"],
+.padViews button[aria-pressed="true"] {
+  background: #fff;
+  color: #c50000;
+  box-shadow: 0 1px 4px #2222;
+}
+.clEdited {
+  font-size: 12px;
+  font-weight: 700;
+  color: #8a4b00;
+  background: #fff3dc;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.clFile {
+  position: relative;
+  margin-left: auto;
+}
+.panel .clFile {
+  border: 0;
+  padding: 0;
+}
+.panel .clFile summary {
+  display: inline-flex;
+  min-width: 58px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+}
+.clFile summary::-webkit-details-marker {
+  display: none;
+}
+.clFile > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 5;
+  display: grid;
+  width: 210px;
+  padding: 5px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px #17202a2e;
+}
+.clFile > div button {
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  min-height: 42px;
+  padding: 0 10px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.clFile > div button:not(:disabled):hover {
+  background: var(--soft);
+}
+.panel .clSay {
+  background: #f0f4f8;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 13px;
+}
+.clProblems {
+  display: grid;
+  gap: 5px;
+}
+.clProblem {
+  border: 1px solid #f0b4b4;
+  background: #fff1f1;
+  color: #7d0000;
+  border-radius: 8px;
+  padding: 9px 11px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.clCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.panel .clText2 {
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.55;
+  max-width: 68ch;
+}
+.panel .clCare {
+  font-size: 13px;
+  color: #6d3c00;
+  background: #fff7e8;
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+.clNums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 0 18px;
+}
+.clNum {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-bottom: 1px solid #edf0f2;
+}
+.clNum label {
+  flex: 1;
+  min-width: 0;
+  font: 600 12px/1.35 ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.clNum label small {
+  display: block;
+  font: 400 11px/1.35 system-ui, sans-serif;
+  color: var(--muted);
+}
+.clNum input[type="number"],
+.clOpt input[type="number"] {
+  width: 84px;
+  min-height: 36px;
+  border: 1px solid #c4ccd4;
+  border-radius: 7px;
+  padding: 0 8px;
+  text-align: right;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: #fff;
+}
+.clNum input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--red);
+}
+.clNum.changed input {
+  border-color: var(--red);
+  color: #b90000;
+  font-weight: 700;
+}
+.clUndo {
+  border: 0;
+  background: none;
+  color: #b90000;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.clSay .clUndo {
+  font-size: 13px;
+}
+.clAll {
+  align-self: flex-start;
+}
+.clSnippet {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #c4ccd4;
+  border-radius: 8px;
+  padding: 9px 11px;
+  font: 13px/1.5 ui-monospace, Consolas, monospace;
+  color: var(--ink);
+  background: #fbfcfd;
+}
+#clSnipReset {
+  align-self: flex-start;
+}
+.clGo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.clGo {
+  min-height: 44px;
+}
+.clGo .btn {
+  flex: none;
+}
+.clTries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.clTry {
+  border: 1px solid #c4ccd4;
+  background: #fff;
+  border-radius: 9px;
+  min-height: 40px;
+  padding: 6px 12px;
+  text-align: left;
+  color: var(--ink);
+}
+.clTry:hover {
+  background: #f7f8f9;
+}
+.clTry b {
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.clTry small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #4d5762;
+}
+.clTry[aria-pressed="true"] {
+  border-color: var(--red);
+  background: #fff0f0;
+}
+.panel .clWhy p {
+  margin-top: 8px;
+  max-width: 68ch;
+}
+.clVi {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #4d5762;
+}
+.clTabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.clTabs button {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.clTabs button[aria-selected="true"] {
+  color: var(--ink);
+  border-color: var(--red);
+}
+.clEditor {
+  --mono: 12.5px/19px ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  flex: 1;
+  min-height: 200px;
+  border: 1px solid #c9d0d7;
+  border-radius: 9px;
+  overflow: hidden;
+  background: #fbfcfd;
+}
+.clGutterBox {
+  overflow: hidden;
+  background: #f1f3f5;
+  border-right: 1px solid var(--line);
+}
+#clGutter {
+  font: var(--mono);
+  text-align: right;
+  color: #6b7580;
+}
+#clGutter div {
+  padding-right: 9px;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+#clGutter div:hover {
+  color: var(--ink);
+  background: #e4e8ec;
+}
+#clGutter .part {
+  border-left-color: #9aa5b0;
+}
+#clGutter .bp {
+  background: var(--red);
+  color: #fff;
+}
+.clCode {
+  position: relative;
+  overflow: hidden;
+}
+#clView,
+#clText {
+  font: var(--mono);
+  tab-size: 2;
+  white-space: pre;
+  letter-spacing: 0;
+}
+#clView {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 100%;
+  width: max-content;
+  pointer-events: none;
+  color: #1c2530;
+}
+#clView div {
+  padding: 0 14px 0 10px;
+  height: 19px;
+}
+#clView i {
+  font-style: normal;
+}
+#clView .c {
+  color: #64707b;
+}
+#clView .s {
+  color: #0a6b3b;
+}
+#clView .n {
+  color: #b3261e;
+}
+#clView .k {
+  color: #7a2fb0;
+}
+#clView .t {
+  color: #0b5cad;
+}
+#clView .v {
+  color: #8a5200;
+}
+#clView .f {
+  color: #0b5cad;
+}
+#clView .call {
+  background: #eef4fb;
+}
+#clView .now {
+  background: #ffe9a8;
+}
+#clView .err {
+  background: #ffdada;
+}
+#clText {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 14px 0 10px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  caret-color: #000;
+  touch-action: pan-x pan-y;
+}
+#clText::selection {
+  background: #1d72c44d;
+}
+.clEditor:focus-within {
+  border-color: #6b7580;
+  box-shadow: 0 0 0 2px #6b758040;
+}
+.codePanel #clText:focus-visible {
+  outline: 0;
+}
+.clEditFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.clEditFoot label,
+.clCheck {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.clEditFoot input,
+.clCheck input {
+  accent-color: var(--red);
+  width: 17px;
+  height: 17px;
+  flex: none;
+  margin: 0;
+}
+.panel .clEmpty {
+  padding: 22px 4px;
+  font-size: 13px;
+}
+#clLive,
+#clResults {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.clScreen {
+  margin: 0;
+  background: #000;
+  color: #fff;
+  border-radius: 8px;
+  padding: 10px 12px;
+  height: 162px;
+  overflow: hidden;
+  font: 12.5px/18px ui-monospace, Consolas, monospace;
+}
+.clStack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 34px;
+}
+.clStack button {
+  border: 0;
+  background: #eef4fb;
+  color: #0b4a8a;
+  border-radius: 6px;
+  padding: 7px 9px;
+  font: 600 12px ui-monospace, Consolas, monospace;
+}
+.clStack button:last-child {
+  background: #ffe9a8;
+  color: #4b3800;
+}
+.clStack small {
+  margin-left: 6px;
+  opacity: 0.8;
+}
+.clGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 18px;
+  font-size: 12px;
+}
+.clGrid > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  border-bottom: 1px solid #edf0f2;
+}
+.clGrid span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.clGrid b {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 46px;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.clGrid b.hot {
+  background: #ffe9a8;
+}
+.clBar {
+  position: relative;
+  width: 70px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #e4e8ec 49%, #8b96a1 49% 51%, #e4e8ec 51%);
+  overflow: hidden;
+  flex: none;
+}
+.clBar u {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--red);
+}
+.clNotes {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #4d5762;
+}
+.clTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.clTable th,
+.clTable td {
+  padding: 8px 6px;
+  border-bottom: 1px solid #edf0f2;
+  text-align: right;
+}
+.clTable th:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+.clTable .diff td:last-child {
+  font-weight: 700;
+  color: #b90000;
+}
+.clTable td small {
+  font-weight: 500;
+  margin-left: 5px;
+}
+.clLegend i {
+  display: inline-block;
+  width: 18px;
+  height: 5px;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 5px;
+  background: #3b4a59;
+}
+.clLegend i.mine {
+  background: var(--red);
+  margin-left: 12px;
+}
+.clOpt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 190px);
+  gap: 8px 12px;
+  align-items: center;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.clOpt input[type="range"] {
+  accent-color: var(--red);
+  width: 100%;
+}
+.clOpt input[type="number"] {
+  width: 100%;
+}
+.clOpt output {
+  color: var(--muted);
+  font-size: 12px;
+}
+.side .clOpt select {
+  font-size: 13px;
+  width: 100%;
+}
+.clCheck {
+  margin: 8px 0;
+  min-height: 28px;
+}
+/* The Code Lab fills the drawer: the bar and the tabs stay, only the open view scrolls. */
+.code-open .drawerHead {
+  padding: 6px 8px 6px 15px;
+}
+.code-open .drawerBody {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 10px 15px 12px;
+}
+.codePanel:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+}
+.clPane:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.clPane > * {
+  flex: none;
+}
+.clPathPane.clPathPane:not([hidden]),
+.clCodePane.clCodePane:not([hidden]) {
+  overflow: hidden;
+}
+.clCodePane .clEditor {
+  flex: 1;
+}
+.clLang {
+  margin-left: auto;
+}
+.clTop .clFile {
+  margin-left: 0;
+}
+/* Auto, step by step */
+.clPathPane .clPath {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  overscroll-behavior: contain;
+}
+.clPath header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  background: #f1f3f5;
+  border-radius: 8px;
+  padding: 0 4px 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.panel .clPath header h3 {
+  color: #c50000;
+  font-size: 13px;
+  letter-spacing: 0;
+}
+.clPath header span {
+  flex: 1;
+}
+.clPlay {
+  border: 0;
+  background: none;
+  color: #4d5762;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.clPlay:hover {
+  background: #e0e4e8;
+}
+.clStep {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 0 8px;
+  align-items: start;
+  padding: 5px 6px 5px 0;
+  border-bottom: 1px solid #edf0f2;
+  border-left: 4px solid transparent;
+}
+.clStep:last-child {
+  border-bottom-color: transparent;
+}
+.clId {
+  padding-top: 5px;
+  text-align: right;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.clDo {
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  padding: 3px 4px;
+  min-width: 0;
+  border-radius: 6px;
+}
+.clDo:hover {
+  background: #f1f3f5;
+}
+.clDo b {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.clDo code {
+  display: block;
+  font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: #4d5762;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: -4px;
+}
+.clSet {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  padding-top: 3px;
+}
+.clSet time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.clSet time:empty {
+  display: none;
+}
+.clSet label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.clSet i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  width: 20px;
+}
+.clSet input {
+  width: 74px;
+  min-height: 32px;
+  border: 1px solid #c4ccd4;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--ink);
+  text-align: right;
+  padding: 0 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.clSet .changed input {
+  border-color: var(--red);
+  color: #b90000;
+  font-weight: 700;
+}
+.clStep.done .clId {
+  color: #19733f;
+  font-weight: 700;
+}
+.clStep.on {
+  background: #fff8e0;
+  border-left-color: #e0a100;
+}
+.clStep.on code.now {
+  background: #ffe08a;
+  color: #3a2c00;
+}
+/* Controller: the 3D model on the left, the keys on the right. */
+.padPanel {
+  position: absolute;
+  z-index: 6;
+  left: 12px;
+  bottom: 12px;
+  width: min(760px, calc(100% - 82px));
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  box-shadow: 0 8px 28px #17202a26;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 6px 14px;
+  padding: 8px 10px 12px 12px;
+  max-height: calc(100% - 90px);
+  overflow: auto;
+}
+.lab-session .padPanel {
+  bottom: 72px;
+}
+.padPanel[hidden] {
+  display: none;
+}
+.padHost {
+  position: relative;
+  grid-row: 1 / 3;
+  min-height: 236px;
+}
+.padCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.padHint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  pointer-events: none;
+  z-index: 1;
+}
+.padTools {
+  grid-area: 1 / 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.padViews {
+  display: flex;
+  background: #eceff2;
+  border-radius: 9px;
+  padding: 2px;
+}
+.padViews button {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+.padKeys {
+  grid-area: 2 / 2;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.padMove {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 44px);
+  grid-auto-rows: 44px;
+  gap: 5px;
+}
+.padMove .mW {
+  grid-area: 1 / 2;
+}
+.padMove .mA {
+  grid-area: 2 / 1;
+}
+.padMove .mS {
+  grid-area: 2 / 2;
+}
+.padMove .mD {
+  grid-area: 2 / 3;
+}
+.padActs {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.padKey {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  min-height: 50px;
+  border: 1px solid #c4ccd4;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  padding: 4px 8px;
+  text-align: left;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.padKey kbd {
+  grid-row: 1 / 3;
+  min-width: 26px;
+  text-align: center;
+  font: 700 12px/26px system-ui, sans-serif;
+  color: var(--ink);
+  background: #eceff2;
+  border-radius: 6px;
+  padding: 0 5px;
+}
+.padKey b {
+  font-size: 13px;
+  line-height: 1.2;
+}
+.padKey small {
+  font-size: 11px;
+  color: var(--muted);
+}
+.padKey.move {
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+}
+.padKey.move kbd {
+  background: none;
+  font-size: 15px;
+}
+.padKey[aria-pressed="true"] {
+  border-color: var(--red);
+  background: #ffe9e9;
+}
+.lab-on .manualHUD {
+  display: none !important;
+}
+body.clean .padPanel,
+body.clean .labBar {
+  display: none !important;
+}
+/* A narrow viewer (tablet, or the Code Lab drawer open): the controller docks below the 3D view. */
+.viewer {
+  container: viewer / inline-size;
+}
+@container viewer (max-width: 1000px) {
+  .padPanel,
+  .lab-session .padPanel {
+    position: static;
+    width: 100%;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+    flex: none;
+    max-height: 56%;
+  }
+}
+@container viewer (max-width: 640px) {
+  .padPanel {
+    column-gap: 8px;
+  }
+  .padHost {
+    min-height: 210px;
+  }
+  .padKeys {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .padMove {
+    justify-content: center;
+    grid-auto-rows: 38px;
+  }
+  .padKey:not(.move) {
+    min-height: 42px;
+    padding: 2px 6px;
+    gap: 0 6px;
+  }
+}
+@media (pointer: coarse) {
+  .clNum input[type="number"],
+  .clOpt input[type="number"],
+  .clSet input,
+  .clSnippet {
+    font-size: 16px;
+  }
+  .clSet input {
+    min-height: 40px;
+  }
+  .clSeg button,
+  .padViews button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 760px) {
+  .dock button {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    padding: 6px 2px;
+  }
+  .workspace.drawer-open.code-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .code-open .side {
+    height: 94%;
+    max-height: 94%;
+  }
+  .clTabs button {
+    flex: 1;
+    padding: 0 4px;
+  }
+  .labBar {
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .labBar .btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .labBar select {
+    flex: 0 0 56px;
+    width: 56px;
+    min-width: 0;
+    padding: 0 4px;
+  }
+  .labInfo {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+}
+/* Phone upright: controller above, keys below it. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .padPanel,
+  .lab-session .padPanel {
+    grid-template: auto auto auto / minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px 8px 8px;
+    max-height: 60%;
+  }
+  .padTools {
+    grid-area: 1 / 1;
+  }
+  .padHost {
+    grid-area: 2 / 1;
+    min-height: 168px;
+  }
+  .padKeys {
+    grid-area: 3 / 1;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .padMove {
+    grid-template-columns: repeat(3, 42px);
+    grid-auto-rows: 42px;
+    gap: 4px;
+  }
+  .padKey small {
+    display: none;
+  }
+  .padKey:not(.move) kbd {
+    grid-row: 1;
+    min-width: 22px;
+    font-size: 11px;
+    padding: 0 3px;
+  }
+}
+@media (max-width: 1000px) and (max-height: 520px) and (orientation: landscape) {
+  .workspace.drawer-open.code-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* A phone on its side is short: the Code Lab takes the full height of the screen. */
+  .code-open .side {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: min(680px, 100%);
+    height: 100%;
+    max-height: none;
+    z-index: 60;
+  }
+  .code-open .drawerHead {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    padding: 0;
+    border: 0;
+    z-index: 4;
+  }
+  .code-open .drawerHead h2 {
+    display: none;
+  }
+  .code-open .drawerBody {
+    padding: 6px 12px 8px;
+  }
+  .codePanel .clTop {
+    padding-right: 54px;
+  }
+  .codePanel:not([hidden]) {
+    gap: 4px;
+  }
+  .clCodePane .clEditor {
+    min-height: 120px;
+  }
+  .labBar {
+    padding: 4px 8px;
+  }
+  .padPanel,
+  .lab-session .padPanel {
+    position: absolute;
+    border-width: 1px;
+    border-radius: 13px;
+    left: 8px;
+    bottom: 6px;
+    width: calc(100% - 180px);
+    max-height: calc(100% - 12px);
+    grid-template: minmax(0, 1fr) / minmax(0, 0.7fr) minmax(0, 1.6fr) 44px;
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  .padViews {
+    display: none;
+  }
+  .padTools {
+    grid-area: 1 / 3;
+    align-self: start;
+  }
+  .padHost {
+    grid-area: 1 / 1;
+    min-height: 122px;
+  }
+  .padKeys {
+    grid-area: 1 / 2;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+  .padMove {
+    grid-template-columns: repeat(3, 40px);
+    grid-auto-rows: 40px;
+    gap: 4px;
+  }
+  .padActs {
+    gap: 4px;
+  }
+  .padKey:not(.move) {
+    min-height: 38px;
+    padding: 2px 6px;
+  }
+  .padKey small {
+    display: none;
+  }
+  .padKey:not(.move) kbd {
+    grid-row: 1;
+    min-width: 22px;
+    font-size: 11px;
+    padding: 0 3px;
+  }
+  /* keep the zoom buttons off the robot buttons */
+  .manualHUD {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 318px;
+  }
+}
+/* Touch LED on screen: the same color as the sensor on the robot, and it can be touched. */
+.ledHud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.ledHud[hidden] {
+  display: none;
+}
+.ledHud button,
+.ledHud select {
+  pointer-events: auto;
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fffffff2;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  padding: 0 10px;
+}
+.ledHud button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ledHud button:active {
+  background: #e8ebee;
+}
+.ledHud button.ask {
+  border: 2px solid #18a050;
+}
+#ledDot {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 6px;
+  border: 1px solid #5a646e;
+  background: var(--led, #c9d0d6);
+}
+#ledDot.lit {
+  box-shadow: 0 0 9px 1px var(--led);
+}
+body.clean .ledHud {
+  display: none;
+}
+@media (pointer: coarse) {
+  .ledHud select {
+    font-size: 16px;
+  }
+}
+/* Close view of the LED: the title sits on top of the robot, so it needs a backing. */
+.led-view .topHUD > div:first-child > :is(.eyebrow, #viewStatus, #hudTitle, #hudAction) {
+  width: fit-content;
+  padding: 0 6px;
+  margin-left: -6px;
+  background: #fffffff2;
+}
+/* Smart Cable demo: pick a cable by its Brain port. */
+.cableBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.cableBar[hidden],
+body.clean .cableBar {
+  display: none;
+}
+.cableBar button {
+  pointer-events: auto;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fffffff2;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.cableBar button[aria-pressed="true"] {
+  background: var(--red);
+  border-color: var(--red);
+  color: #fff;
+}
+/* A note next to a point on the plug, with a short line to it. */
+.cableNote {
+  position: absolute;
+  left: 34px;
+  top: -13px;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: #fffffff2;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.cableNote.left {
+  left: auto;
+  right: calc(100% + 34px);
+}
+.cableNote::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 100%;
+  width: 34px;
+  height: 2px;
+  background: var(--red);
+}
+.cableNote.left::before {
+  right: auto;
+  left: 100%;
+}
+@media (max-width: 760px) {
+  .cableNote {
+    left: 12px;
+    font-size: 11px;
+    padding: 3px 6px;
+  }
+  .cableNote.left {
+    right: calc(100% + 12px);
+  }
+  .cableNote::before {
+    width: 12px;
+  }
+}
+
+/* V28 workspaces: one row of tabs, and only the options of the current workspace below it. */
+.app {
+  position: relative;
+}
+.dock {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.dock button {
+  position: relative;
+}
+.dock button[aria-expanded="true"] {
+  background: #f1f3f5;
+  color: var(--ink);
+}
+.dock button[aria-current="page"] {
+  background: #fff0f0;
+  color: var(--red);
+}
+.modebar {
+  min-height: 54px;
+}
+.wsBar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+[data-ws="robot"] .wsBar.robot,
+[data-ws="mech"] .wsBar.mech,
+[data-ws="field"] .wsBar.field,
+[data-ws="code"] .wsBar.field,
+[data-ws="pad"] .wsBar.field {
+  display: flex;
+}
+.modebar .wsBar .btn {
+  border: 1px solid var(--line);
+  background: #fff;
+  min-height: 40px;
+  padding: 7px 14px;
+}
+.modebar .wsBar .btn[aria-pressed="true"] {
+  border-color: #f2b8b8;
+  background: #fff1f1;
+  box-shadow: none;
+}
+.wsBar .btn[hidden] {
+  display: none;
+}
+.wsBar.mech strong {
+  min-width: 230px;
+  text-align: center;
+  font-size: 14px;
+}
+.wsBar.mech .btn {
+  width: 52px;
+  font-size: 22px;
+  line-height: 1;
+}
+#freeDrive {
+  margin-left: auto;
+}
+.demoHUD:not([hidden]) {
+  display: block;
+}
+@media (min-width: 1040px) and (min-height: 521px) {
+  body:not(.portrait) .dock {
+    position: absolute;
+    top: env(safe-area-inset-top);
+    right: 8px;
+    height: 56px;
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    border: 0;
+  }
+  body:not(.portrait) .dock button {
+    padding: 0 15px;
+    min-height: 46px;
+    font-size: 14px;
+  }
+  body:not(.portrait) header .headTitle {
+    max-width: 260px;
+  }
+}
+@media (min-width: 1040px) and (max-width: 1240px) and (min-height: 521px) {
+  body:not(.portrait) .headTitle,
+  body:not(.portrait) .version {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .modebar {
+    min-height: 0;
+    padding: 5px 8px;
+  }
+  .wsBar.robot {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .modebar .wsBar .btn {
+    flex: none;
+    min-height: 44px;
+    padding: 6px 12px;
+    font-size: 13px !important;
+  }
+  .wsBar.field .btn {
+    flex: 1 1 0;
+  }
+  .wsBar.mech strong {
+    flex: 1;
+    min-width: 0;
+    font-size: 13px;
+  }
+  #freeDrive {
+    max-width: none;
+    margin-left: 0;
+  }
+  .dock button {
+    font-size: 10.5px;
+    letter-spacing: -0.15px;
+  }
+}
+
+/* Mechanisms: the explanation is one strip under the picture, so it never covers the moving parts. */
+[data-ws="mech"] .demoHUD {
+  left: 0 !important;
+  right: 0;
+  top: auto !important;
+  bottom: 0;
+  width: 100%;
+  min-height: 92px;
+  border-width: 1px 0 0 3px;
+  border-radius: 0;
+  padding: 10px 104px 10px 16px;
+  box-shadow: none;
+  background: #fff;
+}
+[data-ws="mech"] .demoHead {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+[data-ws="mech"] .demoGrip,
+[data-ws="mech"] .stats {
+  display: none;
+}
+[data-ws="mech"] .demoHUD > strong {
+  font-size: 16px;
+}
+[data-ws="mech"] .demoHUD .demoBody p {
+  font-size: 14px;
+  max-width: 78ch;
+}
+[data-ws="mech"] .demoHUD.collapsed {
+  min-height: 0;
+  padding-block: 18px;
+}
+[data-ws="mech"] .hudAction {
+  display: none;
+}
+[data-ws="mech"] .hudTitle,
+[data-ws="mech"] #viewStatus {
+  width: fit-content;
+  background: #ffffffd9;
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px #ffffffd9;
+}
+[data-ws="mech"] .stage:has(.demoHUD:not([hidden])) .quickZoom {
+  bottom: 116px;
+}
+@media (max-width: 760px) {
+  [data-ws="mech"] .demoHUD {
+    min-height: 122px;
+    padding: 10px 60px 10px 12px;
+  }
+  [data-ws="mech"] .demoHUD .demoBody p {
+    font-size: 13px;
+  }
+  [data-ws="mech"] #demoCollapse {
+    display: none;
+  }
+  [data-ws="mech"] .stage:has(.demoHUD:not([hidden])) .quickZoom {
+    bottom: 140px;
+  }
+}
+
+@media (max-width: 760px) {
+  #clBalance {
+    min-height: 44px;
+  }
+}
+
+/* Hands-on buttons: one row under the robot instead of a block on top of it. */
+[data-ws="mech"] .manualHUD:not([hidden]) {
+  top: auto;
+  bottom: 14px;
+  left: 12px;
+  right: 76px;
+  width: auto;
+  max-width: 660px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  gap: 6px;
+}
+[data-ws="mech"] .manualHUD .btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
 }

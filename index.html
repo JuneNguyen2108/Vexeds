@@ -4,10 +4,18 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
-    <title>VEX IQ Level Up · Robot Lab V23</title>
+    <title>VEX IQ Level Up · Robot Lab V28</title>
     <link rel="stylesheet" href="./styles.css" />
     <script defer src="./three.js"></script>
+    <script defer src="./robot-cad.js"></script>
+    <script defer src="./robot-wiring.js"></script>
     <script defer src="./simulator.js"></script>
+    <script defer src="./vexcpp.js"></script>
+    <script defer src="./robot-runtime.js"></script>
+    <script defer src="./program-sources.js"></script>
+    <script defer src="./programs.js"></script>
+    <script defer src="./controller3d.js"></script>
+    <script defer src="./codelab.js"></script>
   </head>
   <body>
     <main class="app">
@@ -17,17 +25,29 @@
           <h1>Level Up · Robot Lab</h1>
           <div class="headSub">Interactive robot &amp; skills simulator</div>
         </div>
-        <span class="version">V23</span>
+        <span class="version">V28</span>
       </header>
-      <nav class="modebar" aria-label="Viewing mode">
-        <div class="viewgroup">
-          <button class="btn" id="studio" aria-pressed="true">Robot</button
-          ><button class="btn" id="field" aria-pressed="false">Full field</button
-          ><button class="btn" id="follow" aria-pressed="false">Follow</button>
+      <div class="modebar" aria-label="Options of this workspace">
+        <div class="wsBar robot" role="group" aria-label="Robot view">
+          <button class="btn" id="front">Front</button><button class="btn" id="side">Side</button
+          ><button class="btn" id="rear">Rear</button><button class="btn" id="top">Top</button
+          ><button class="btn" id="orbit" aria-pressed="true">Auto orbit</button
+          ><button class="btn" id="cutaway" aria-pressed="false">Cutaway</button
+          ><button class="btn" id="explode" aria-pressed="false">Take it apart</button
+          ><button class="btn" id="play" aria-pressed="false">Assembly film</button>
         </div>
-        <button class="btn" id="freeDrive" type="button" aria-pressed="false" hidden>Free drive</button
-        ><span class="modeHint">VEX IQ · 2026–27</span>
-      </nav>
+        <div class="wsBar mech" role="group" aria-label="Mechanism">
+          <button class="btn" id="mechPrev" aria-label="Previous mechanism">&lsaquo;</button
+          ><strong id="mechName">Choose a mechanism</strong
+          ><button class="btn" id="mechNext" aria-label="Next mechanism">&rsaquo;</button>
+        </div>
+        <div class="wsBar field" role="group" aria-label="Field view">
+          <button class="btn" id="studio" aria-pressed="true" hidden>Robot</button
+          ><button class="btn" id="field" aria-pressed="false">Full field</button
+          ><button class="btn" id="follow" aria-pressed="false">Follow robot</button
+          ><button class="btn" id="freeDrive" type="button" aria-pressed="false" hidden>Free drive</button>
+        </div>
+      </div>
       <div class="workspace" id="workspace">
         <section class="viewer" aria-label="3D viewer">
           <div class="stage" id="stage" tabindex="-1">
@@ -36,8 +56,14 @@
                 <div class="eyebrow" id="viewStatus">STUDIO / ROBOT</div>
                 <div class="hudTitle" id="hudTitle">Mechanical overview</div>
                 <div class="hudAction" id="hudAction" hidden></div>
+                <div class="cableBar" id="stepBar" role="group" aria-label="Steps" hidden></div>
+                <div class="cableBar" id="cableBar" role="group" aria-label="Smart Cable by Brain port" hidden></div>
+                <div class="ledHud" id="ledHud" hidden>
+                  <button type="button" id="ledTouch" title="Touch LED (port 10)" aria-describedby="ledText"><i id="ledDot" aria-hidden="true"></i><span id="ledText" role="status"></span></button
+                  ><select id="ledBattery" aria-label="Robot battery" title="Robot battery"></select>
+                </div>
               </div>
-              <div class="hudRight" id="hudRight">8 MODULES</div>
+              <div class="hudRight" id="hudRight">9 MODULES</div>
             </div>
             <div id="labels"></div>
             <div id="fieldLabels"></div>
@@ -91,6 +117,18 @@
             </button>
             <div id="loading">Building robot and field&hellip;</div>
           </div>
+          <section class="padPanel" id="padPanel" hidden aria-label="VEX IQ Controller">
+            <div class="padHost" id="padHost"><p class="padHint" id="padHint" aria-hidden="true"></p></div>
+            <div class="padKeys" id="padKeys" data-own-keys></div>
+            <div class="padTools">
+              <div class="padViews" role="group" aria-label="Controller view">
+                <button type="button" id="padView_play" aria-pressed="true">Angled</button
+                ><button type="button" id="padView_front" aria-pressed="false">Front</button
+                ><button type="button" id="padView_top" aria-pressed="false">Top</button>
+              </div>
+              <button class="hudBtn" type="button" id="padClose" aria-label="Close the controller">&times;</button>
+            </div>
+          </section>
           <section class="freeControls" id="freeControls" hidden aria-label="Manual field driver">
             <div class="fdMatchBar">
               <button class="btn" id="fdMatchStart" type="button">Start 60s</button
@@ -171,6 +209,21 @@
               <div class="fdMeta"><span id="fdStatus" aria-live="off">Empty · Shooter READY</span></div>
             </div>
           </section>
+          <div class="labBar" id="labBar" hidden aria-label="Program playback">
+            <button class="btn" id="labPause" type="button">Pause</button
+            ><button class="btn" id="labStep" type="button" title="Run to the next line of code">Step</button
+            ><button class="btn" id="labSkip" type="button" hidden>Skip start-up</button
+            ><button class="btn" id="labStop" type="button">Stop</button
+            ><button class="btn" id="labAgain" type="button">Restart</button
+            ><span class="labInfo"><b id="labStatus" role="status">Ready</b><span id="labClock">0.0 s</span></span
+            ><select id="labSpeed" aria-label="Program speed">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="4">4×</option></select
+            ><button class="btn" id="labExit" type="button">Exit</button>
+          </div>
           <div class="timeline" id="transport" hidden aria-label="Demo playback">
             <button class="btn red" id="pause">Pause</button
             ><button class="btn" id="restart">Restart</button
@@ -190,12 +243,65 @@
         <button class="drawerBackdrop" id="drawerBackdrop" aria-label="Close tools" hidden></button>
         <aside class="side" id="toolDrawer" aria-labelledby="drawerTitle" hidden>
           <div class="drawerHead">
-            <h2 id="drawerTitle">Demos</h2>
+            <h2 id="drawerTitle">Robot parts</h2>
             <button class="btn drawerClose" id="drawerClose" aria-label="Close tools">&times;</button>
           </div>
           <div class="drawerBody" id="drawerBody">
-            <section class="panel" id="panelDemos">
-              <h3>Manual practice</h3>
+            <section class="panel" id="panelDemos" hidden>
+              <p>Each card plays one mechanism by itself, in a loop.</p>
+              <div class="demoList">
+                <button class="demoCard" id="mech_intake" aria-pressed="false">
+                  <span class="demoIndex">1</span
+                  ><span class="demoCopy"
+                    ><strong>Intake + rubber band</strong><small>The conveyor swings out, the bands pull it back</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="mech_gate" aria-pressed="false">
+                  <span class="demoIndex">2</span
+                  ><span class="demoCopy"
+                    ><strong>Front gate + rings</strong><small>Folded at the start, drops, rests on two rings</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="mech_guide" aria-pressed="false">
+                  <span class="demoIndex">3</span
+                  ><span class="demoCopy"
+                    ><strong>Curved front finds the tower</strong><small>Slides the robot into line with the post</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="mech_lift" aria-pressed="false">
+                  <span class="demoIndex">4</span
+                  ><span class="demoCopy"
+                    ><strong>L4 lift + stop pegs</strong><small>Two bars stop, the top swings on, the bag slides out</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="mech_bands" aria-pressed="false">
+                  <span class="demoIndex">5</span
+                  ><span class="demoCopy"
+                    ><strong>Shooter bands</strong><small>Four closed loops around the pulleys</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="reloadDemo" aria-pressed="false">
+                  <span class="demoIndex">6</span
+                  ><span class="demoCopy"
+                    ><strong>Ratchet reload</strong><small>Two motors, swinging carrier, cord drum</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="mech_rod" aria-pressed="false">
+                  <span class="demoIndex">7</span
+                  ><span class="demoCopy"
+                    ><strong>Rear rod stops at L3 range</strong><small>Touches the barrier at the shooting spot</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                ><button class="demoCard" id="cablesDemo" aria-pressed="false">
+                  <span class="demoIndex">8</span
+                  ><span class="demoCopy"
+                    ><strong>Smart Cables</strong><small>7 cables, both plugs, port by port</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                >
+              </div>
+              <h3>Try it yourself</h3>
+              <button class="demoCard" id="handsDemo" aria-pressed="false">
+                  <span class="demoIndex">&#9757;</span
+                  ><span class="demoCopy"
+                    ><strong>Hands-on</strong><small>Buttons for the intake, L4 arm and shooter</small></span
+                  ><span class="go" aria-hidden="true">&#9654;</span></button
+                >
+            </section>
+            <section class="panel" id="panelField" hidden>
+              <h3>You drive</h3>
               <button class="demoCard" id="freeDemo" type="button">
                 <span class="demoIndex">W</span
                 ><span class="demoCopy"
@@ -221,45 +327,33 @@
                   ><span class="go" aria-hidden="true">&#9654;</span>
                 </button>
               </div>
-              <h3>Mechanisms</h3>
+              <h3>Scoring only</h3>
               <div class="demoList">
                 <button class="demoCard" id="armDemo" aria-pressed="false">
-                  <span class="demoIndex">01</span
+                  <span class="demoIndex">L4</span
                   ><span class="demoCopy"
                     ><strong>L4 scoring</strong><small>3 yellow bags · 48 pts</small></span
                   ><span class="go" aria-hidden="true">&#9654;</span></button
                 ><button class="demoCard" id="shootDemo" aria-pressed="false">
-                  <span class="demoIndex">02</span
+                  <span class="demoIndex">L3</span
                   ><span class="demoCopy"
                     ><strong>Slingshot</strong><small>2 field + 8 loaded blue bags · 120 pts</small></span
                   ><span class="go" aria-hidden="true">&#9654;</span></button
-                ><button class="demoCard" id="reloadDemo" aria-pressed="false">
-                  <span class="demoIndex">03</span
-                  ><span class="demoCopy"
-                    ><strong>Ratchet reload</strong><small>Twin motors and elastic carriage</small></span
-                  ><span class="go" aria-hidden="true">&#9654;</span></button
-                ><button class="demoCard" id="play" aria-pressed="false">
-                  <span class="demoIndex">04</span
-                  ><span class="demoCopy"
-                    ><strong>Assembly film</strong><small>25-second looping presentation</small></span
-                  ><span class="go" aria-hidden="true">&#9654;</span>
-                </button>
+                >
               </div>
               <p>Custom practice routes; times are modeled, not measured.</p>
             </section>
             <section class="panel" id="panelParts" hidden>
-              <h3>Subsystem explorer</h3>
+              <h3>Choose a part</h3>
               <div class="tabs" id="tabs"></div>
               <button class="btn" id="showAll">All parts · complete robot</button>
               <div class="partInfo">
                 <h2 id="partTitle">Complete robot</h2>
                 <p id="partDesc">Select a subsystem or tap a component.</p>
-                <p class="small" id="partSource">Build drawings + physical robot photographs</p>
                 <div id="pocketStudy" hidden>
                   <div class="partBtns">
-                    <button class="btn" type="button" id="pocketOnly" aria-pressed="false">
+                    <button class="btn" style="grid-column: 1/-1" type="button" id="pocketOnly" aria-pressed="false">
                       Carriage only</button
-                    ><button class="btn" type="button" id="pocketPhoto">Photo p. 159</button
                     ><button class="btn" type="button" id="pocketSide">Side profile</button
                     ><button class="btn" type="button" id="pocketTop">Above floor</button
                     ><button class="btn" style="grid-column: 1/-1" type="button" id="watchFeed">
@@ -268,55 +362,127 @@
                   </div>
                 </div>
                 <div id="liftStudy" hidden>
-                  <div class="partBtns">
-                    <button
-                      class="btn"
-                      id="levelLinks"
-                      title="Horizontal pose used in the assembly drawings"
-                    >
-                      Drawing pose</button
-                    ><button class="btn" id="liftSheet">PDF p. 249</button>
-                  </div>
                   <label class="sectionLabel" for="liftAngle"
                     >Lift angle <output id="liftValue"></output></label
                   ><input
                     id="liftAngle"
                     type="range"
                     min="0"
-                    max="1000"
+                    max="460"
                     value="0"
+                    aria-describedby="liftHint"
                     style="width: 100%; accent-color: var(--red)"
                   />
+                  <p class="small" id="liftHint">Arm motor degrees, as in the code: 0 is down, 460 is up.</p>
                 </div>
-                <label class="sectionLabel" for="pieceSelect">Individual component</label
-                ><select id="pieceSelect" aria-label="Select modeled piece">
-                  <option value="">Select a component</option>
-                </select>
-                <p id="pieceMeta">Tap a component or choose it from the list.</p>
-                <div class="partFacts" id="pieceFacts"></div>
-                <div class="partBtns">
-                  <button class="btn" id="zoomPart">Focus part</button
-                  ><button class="btn" id="soloPart" aria-pressed="false">Solo piece</button
-                  ><button class="btn" id="isolate" aria-pressed="false">Isolate</button
-                  ><button class="btn" id="partDrawing">Source drawing</button>
+                <button class="btn" id="isolate" aria-pressed="false">Isolate</button>
+                <div id="pieceBox" hidden>
+                  <p id="pieceMeta"></p>
+                  <div class="partFacts" id="pieceFacts"></div>
+                  <div class="partBtns">
+                    <button class="btn" id="zoomPart">Focus part</button
+                    ><button class="btn" id="soloPart" aria-pressed="false">Solo piece</button>
+                  </div>
                 </div>
               </div>
               <p class="small" id="pieceCount"></p>
-              <button class="btn" id="refOpen">Browse all 277 drawings</button>
+            </section>
+            <section class="panel codePanel" id="panelCode" hidden>
+              <div class="clTop">
+                <div class="clSeg" role="group" aria-label="Program">
+                  <button type="button" id="cl_auto" aria-pressed="true">Auto</button
+                  ><button type="button" id="cl_driver" aria-pressed="false">Driver</button>
+                </div>
+                <button class="btn red" type="button" id="clRunAll">&#9654; Run</button>
+                <span class="clEdited" id="clEdited" hidden>Edited</span>
+                <div class="clSeg small clLang" role="group" aria-label="Language of the explanation">
+                  <button type="button" id="cl_en" aria-pressed="true">EN</button
+                  ><button type="button" id="cl_vi" aria-pressed="false" aria-label="Tiếng Việt" lang="vi">VI</button>
+                </div>
+                <details class="clFile" id="clFile">
+                  <summary class="btn">File</summary>
+                  <div>
+                    <button type="button" id="clOpen">Open a .cpp file…</button
+                    ><button type="button" id="clSave">Download this program</button
+                    ><button type="button" id="clRestore">Restore the original</button>
+                  </div>
+                </details>
+                <input type="file" id="clPick" accept=".cpp,.c,.h,.txt,.iqcpp" hidden />
+              </div>
+              <p class="clSay" id="clSay" role="status" hidden></p>
+              <div class="clProblems" id="clProblems" role="alert" hidden></div>
+              <div class="clTabs" role="tablist" aria-label="Program views">
+                <button type="button" role="tab" id="clTab_path" aria-controls="clPane_path">Path</button
+                ><button type="button" role="tab" id="clTab_parts" aria-controls="clPane_parts">Parts</button
+                ><button type="button" role="tab" id="clTab_code" aria-controls="clPane_code">Code</button
+                ><button type="button" role="tab" id="clTab_live" aria-controls="clPane_live">Live</button
+                ><button type="button" role="tab" id="clTab_results" aria-controls="clPane_results">Results</button>
+              </div>
+              <div class="clPane clPathPane" id="clPane_path" role="tabpanel" aria-labelledby="clTab_path">
+                <div class="clPath" id="clPath" tabindex="0" aria-label="Steps in the order the robot does them" data-own-keys></div>
+              </div>
+              <div class="clPane" id="clPane_parts" role="tabpanel" aria-labelledby="clTab_parts" hidden>
+                <div class="clPick">
+                  <button class="btn" type="button" id="clPrev" aria-label="Previous part">&lsaquo;</button
+                  ><select id="clPart" aria-label="Part of the program"></select
+                  ><button class="btn" type="button" id="clNext" aria-label="Next part">&rsaquo;</button>
+                </div>
+                <div class="clCard" id="clCard"></div>
+                <div class="clCard" id="clMore"></div>
+                <details class="clOptions">
+                  <summary>Simulation options</summary>
+                  <div class="clOpt" data-own-keys>
+                    <label for="clBattery">Battery <output id="clBatteryOut"></output></label
+                    ><input type="range" id="clBattery" min="5" max="100" value="100" />
+                    <label for="clBalance">Wheel balance</label
+                    ><select id="clBalance">
+                      <option value="tuned">Matches this program's trims</option>
+                      <option value="equal">Both sides exactly equal</option>
+                    </select>
+                    <label for="clStartX">Auto start X (in)</label
+                    ><input type="number" id="clStartX" step="0.25" />
+                    <label for="clStartZ">Auto start Z (in)</label
+                    ><input type="number" id="clStartZ" step="0.25" />
+                    <label for="clStartYaw">Auto start angle (°)</label
+                    ><input type="number" id="clStartYaw" step="1" />
+                  </div>
+                  <label class="clCheck"><input type="checkbox" id="clLoads" checked /> Auto: a helper adds match-load bags after the first shot</label>
+                  <label class="clCheck"><input type="checkbox" id="clCompare" checked /> Run the original first and compare, when the code is changed</label>
+                  <button class="btn" type="button" id="clOptReset">Reset options</button>
+                  <p>Motor speed, slip and shot timing are estimates. Always test on the real robot.</p>
+                </details>
+              </div>
+              <div class="clPane clCodePane" id="clPane_code" role="tabpanel" aria-labelledby="clTab_code" hidden>
+                <div class="clEditor" id="clEditor" data-own-keys>
+                  <div class="clGutterBox"><div id="clGutter" aria-hidden="true"></div></div>
+                  <div class="clCode">
+                    <div id="clView" aria-hidden="true"></div>
+                    <textarea
+                      id="clText"
+                      spellcheck="false"
+                      autocomplete="off"
+                      autocapitalize="off"
+                      wrap="off"
+                      aria-label="C++ program. Press Escape to leave the editor."
+                    ></textarea>
+                  </div>
+                </div>
+                <div class="clEditFoot">
+                  <label><input type="checkbox" id="clFollow" /> Follow the running line</label>
+                </div>
+              </div>
+              <div class="clPane" id="clPane_live" role="tabpanel" aria-labelledby="clTab_live" hidden>
+                <div id="clLive"></div>
+              </div>
+              <div class="clPane" id="clPane_results" role="tabpanel" aria-labelledby="clTab_results" hidden>
+                <div id="clResults"></div>
+              </div>
             </section>
             <section class="panel" id="panelView" hidden>
-              <h3>Camera</h3>
-              <div class="partBtns">
-                <button class="btn" id="front">Front</button><button class="btn" id="side">Side</button
-                ><button class="btn" id="rear">Rear</button><button class="btn" id="top">Top</button
-                ><button class="btn" id="orbit" aria-pressed="true">Auto orbit</button
-                ><button class="btn" id="reset">Reset</button>
-              </div>
               <h3>Display</h3>
               <div class="partBtns">
-                <button class="btn" id="fieldLabelToggle" aria-pressed="true">Field labels: On</button
-                ><button class="btn" id="cutaway" aria-pressed="false">Cutaway</button
-                ><button class="btn" id="explode" aria-pressed="false">Take it apart</button
+                <button class="btn" id="reset">Reset view</button
+                ><button class="btn" id="fieldLabelToggle" aria-pressed="true">Field labels: On</button
                 ><button class="btn" id="wide" aria-pressed="false">Maximize</button
                 ><button class="btn" id="portrait" aria-pressed="false">9:16 frame</button
                 ><button class="btn" id="clean">Record view</button>
@@ -330,8 +496,8 @@
                 </select>
               </div>
               <p>
-                Auto lowers rendering resolution on phones; Battery saver also disables shadows. Geometry is
-                unchanged.
+                Auto lowers the resolution, then the detail of the parts, only when the device is slow. Battery saver
+                always uses the lowest settings, without shadows.
               </p>
               <details>
                 <summary>Robot &amp; game specifications</summary>
@@ -366,82 +532,71 @@
                   <a href="https://manuals.vex.com/iq/level-up/v2.1/game/" target="_blank" rel="noopener"
                     >Game manual v2.1</a
                   >
-                  · 277 supplied PDF pages in Parts.
                 </p>
                 <p>
-                  Pitch-based assembly reconstructed from the supplied 277 sheets. Hole spacing is 12.7 mm.
-                  Offsets, hidden fasteners, lift stops, clear sheets and cable routing are estimates. Free
-                  Drive uses an approximate planar footprint, a friction-and-gravity L4 release, and a
-                  3-second countdown / 60-second timed practice; the timed mode starts with the staged
-                  yellow preload and freezes at the buzzer. Soft-bag contact is approximate; shot velocity
-                  is fixed from the nominal demo firing position. Center-based scoring is illustrative, not
-                  a certified match referee. Custom blue-side match loads are not official Skills
-                  configuration. Part placement, gear ratios, linkage kinematics, elastic response and
-                  launch velocity are approximations. No rigid-body collision or cloth solver.
+                  The robot is built from the team's LDCad model. The L4 gears and motor, stop pegs, rear rod, front gate
+                  with its rings and the rubber bands follow the team's build photos instead. 3D part shapes:
+                  <a href="https://www.philohome.com/" target="_blank" rel="noopener">LDraw VEX IQ parts</a>
+                  by Philippe Hurbain (Philo) and contributors,
+                  <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>,
+                  simplified for the web.
                 </p>
-                <ul class="auditList">
-                  <li>PDF pp. 9–73: drivetrain and towers.</li>
-                  <li>pp. 74–99: twin-motor ratchet.</li>
-                  <li>pp. 119–157: shooter carriage.</li>
-                  <li>pp. 196–205: 96 links, 6 carriers, 24 flaps.</li>
-                  <li>pp. 229–277: L4 linkage and intake gate.</li>
-                </ul>
+                <p>
+                  Estimates: clear sheets, rubber bands, cord, part 228-2500-1660, bag contact, bag flight, motor
+                  strength, the route of each Smart Cable, how far the L4 upper stage swings after the pegs stop the
+                  lower bars, how far the conveyor swings out, and how fast a wall turns the robot. Scoring uses bag centers and is not an official
+                  referee. The Skill runs use extra blue match loads that are not the official setup.
+                </p>
+                <p>
+                  Code Lab runs a subset of VEXcode C++. Test every number on the real robot. Wheel balance is
+                  assumed to match the program's trims; change it in the options.
+                </p>
+                <p>
+                  Controller and electronics:
+                  <a href="https://kb.vex.com/hc/en-us/articles/360035592892" target="_blank" rel="noopener"
+                    >controller buttons</a
+                  >
+                  ·
+                  <a href="https://www.vexrobotics.com/228-6470.html" target="_blank" rel="noopener">controller</a>
+                  ·
+                  <a href="https://kb.vex.com/hc/en-us/articles/18113746616724" target="_blank" rel="noopener"
+                    >Smart Motor</a
+                  >
+                  ·
+                  <a href="https://kb.vex.com/hc/en-us/articles/360039539291" target="_blank" rel="noopener">gears</a>
+                </p>
               </details>
             </section>
           </div>
         </aside>
       </div>
-      <nav class="dock" aria-label="Tools">
-        <button id="openDemos" aria-controls="toolDrawer" aria-expanded="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="3" />
-            <path d="m10 8 6 4-6 4z" /></svg
-          ><span>Demos</span></button
-        ><button id="openParts" aria-controls="toolDrawer" aria-expanded="false">
+      <nav class="dock" aria-label="Workspaces">
+        <button id="openParts" aria-controls="toolDrawer" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="m12 3 9 5-9 5-9-5 9-5zM3 12l9 5 9-5M3 16l9 5 9-5" /></svg
-          ><span>Parts</span></button
+          ><span>Robot</span></button
+        ><button id="openDemos" aria-controls="toolDrawer" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2" /></svg><span>Mechanisms</span></button
+        ><button id="openField" aria-controls="toolDrawer" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16M3 12h18" /></svg><span>Field</span></button
+        ><button id="openCode" aria-controls="toolDrawer" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg
+          ><span>Code Lab</span></button
+        ><button id="openPad" aria-controls="padPanel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 7h10c3 0 4.5 3 4.5 6.5S20 19 18 19s-2.5-3-4-3h-4c-1.5 0-2 3-4 3s-3.5-2-3.5-5.5S4 7 7 7z" />
+            <circle cx="8" cy="11.5" r="1.5" />
+            <circle cx="16" cy="11.5" r="1.5" /></svg
+          ><span>Controller</span></button
         ><button id="openView" aria-controls="toolDrawer" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 7h16M4 12h16M4 17h16" />
             <circle cx="8" cy="7" r="2" fill="white" />
             <circle cx="15" cy="12" r="2" fill="white" />
             <circle cx="10" cy="17" r="2" fill="white" /></svg
-          ><span>Settings</span>
-        </button>
+          ><span>Settings</span></button
+        >
       </nav>
     </main>
-    <dialog
-      class="refDialog"
-      id="refDialog"
-      data-start="./drawings-001-207.js"
-      data-rest="./drawings-208-277.js"
-      data-split="207"
-    >
-      <div class="refHead">
-        <strong id="refTitle">Build drawings · page 1 / 277</strong
-        ><button class="btn" id="refPrev" aria-label="Previous page">&lsaquo;</button
-        ><input
-          type="number"
-          id="refPage"
-          min="1"
-          max="277"
-          value="1"
-          aria-label="PDF page number"
-        /><button class="btn" id="refNext" aria-label="Next page">&rsaquo;</button
-        ><button class="btn" id="refZoom" aria-pressed="false">Zoom</button
-        ><button class="btn" id="refClose">Close</button>
-      </div>
-      <div class="refBody" id="refBody">
-        <div id="drawingMessage" hidden>
-          <div id="drawingStatus" role="status"></div>
-          <button class="btn" type="button" id="drawingRetry" hidden>Retry</button>
-        </div>
-        <img id="refImg" alt="Original assembly drawing" />
-      </div>
-      <div class="refFoot" id="refFoot">
-        Use Zoom to inspect the original PDF page, then drag to scroll.
-      </div>
-    </dialog>
   </body>
 </html>
