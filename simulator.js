@@ -172,8 +172,6 @@
         matchMedia("(max-width:760px), (pointer:coarse)").matches ? 1.25 : 1.5,
       ),
     );
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.91;
@@ -182,30 +180,10 @@
     scene.add(new THREE.HemisphereLight(0xffffff, 0xb9bdc5, 1.55));
     const sun = new THREE.DirectionalLight(0xffffff, 2.7);
     sun.position.set(28, 48, 32);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(
-      matchMedia("(max-width:760px), (pointer:coarse)").matches ? 1024 : 2048,
-      matchMedia("(max-width:760px), (pointer:coarse)").matches ? 1024 : 2048,
-    );
-    sun.shadow.camera.left = -48;
-    sun.shadow.camera.right = 48;
-    sun.shadow.camera.top = 48;
-    sun.shadow.camera.bottom = -48;
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 140;
-    sun.shadow.normalBias = 0.045;
-    sun.shadow.bias = -0.0001;
     scene.add(sun);
     const fill = new THREE.DirectionalLight(0xf1f5ff, 1.05);
     fill.position.set(-32, 24, -26);
     scene.add(fill);
-    const floor = new THREE.Mesh(
-      new THREE.BoxGeometry(680, 0.2, 680),
-      new THREE.ShadowMaterial({ color: 0x657387, opacity: 0.18, depthWrite: false }),
-    );
-    floor.position.y = -0.14;
-    floor.receiveShadow = true;
-    scene.add(floor);
     const mat = (color, roughness = 0.55, metalness = 0.04, other = {}) =>
       new THREE.MeshStandardMaterial({ color, roughness, metalness, ...other });
     /* Robot parts come from robot-cad.js; the field, sheets, bands and cord are generated here. Units: 1 = one hole pitch. */
@@ -239,8 +217,6 @@
       const o = new THREE.Mesh(geo, m);
       o.position.copy(p);
       if (q) o.quaternion.copy(q);
-      o.castShadow = !m.transparent && m !== M.recess;
-      o.receiveShadow = !m.transparent;
       g.add(o);
       return o;
     }
@@ -1077,7 +1053,7 @@
             }),
             V(0, -1.952, 0.205),
             new THREE.Quaternion().setFromUnitVectors(Z, V(0, -1, 0)),
-          ).castShadow = false;
+          );
         }
       }
       drawBrain(null);
@@ -1182,7 +1158,7 @@
       deck.userData.record.evidence = "Clear sheet from the build drawings; not in LDCad";
       const acrylic = mat(0x99d9f6, 0.17, 0.02, { transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
         edge = mat(0x5aaac9, 0.24, 0.14, { transparent: true, opacity: 0.86, depthWrite: false });
-      mesh(deck, flatShape(roundedPath(receiver.width, receiver.depth, 0.12), receiver.thickness), acrylic, V()).castShadow = false;
+      mesh(deck, flatShape(roundedPath(receiver.width, receiver.depth, 0.12), receiver.thickness), acrylic, V());
       for (const s of [-1, 1]) {
         box(deck, receiver.width - 0.19, receiver.thickness, 0.036, V(0, 0, (s * (receiver.depth - 0.035)) / 2), edge);
         box(deck, 0.036, receiver.thickness, receiver.depth - 0.19, V((s * (receiver.width - 0.035)) / 2, 0, 0), edge);
@@ -1591,7 +1567,6 @@
       const bag = new THREE.Group();
       bag.name = color + " bean bag";
       const b = mesh(bag, pillowGeo, bagMats[color], V());
-      b.castShadow = b.receiveShadow = true;
       const seam = seamMats[color];
       if (bagDetails.has("seam")) {
         mesh(bag, bagDetails.get("seam"), seam, V());
@@ -1651,7 +1626,7 @@
       return rec;
     }
     // Full reconstructed field, not a schematic overlay. Tile and perimeter layout are dimensioned.
-    fieldBox(90, 0.12, 125, 36.5, -0.41, 48.5, mat(0xf4f5f6, 0.95)); // ground for staged bags and tile shadows
+    fieldBox(90, 0.12, 125, 36.5, -0.41, 48.5, mat(0xf4f5f6, 0.95)); // ground for staged bags
     for (let ix = 0; ix < 6; ix++)
       for (let iz = 0; iz < 8; iz++) {
         const x = 0.5 + ix * 12 + 6,
@@ -1959,7 +1934,6 @@
     const trailDots = [];
     for (let i = 0; i < 18; i++) {
       const dot = cyl(trail, 0.105, 0.105, V(), mat(0xe60000, 0.65), Y, 10);
-      dot.castShadow = false;
       trailDots.push(dot);
     }
     // Batch static primitive geometry and each moving subassembly independently. Record identity survives batching.
@@ -1980,8 +1954,7 @@
     }
     /* Draw calls cost more than triangles here. Equal shapes of the whole robot (or of all bags) share one instanced
        mesh. Every moving body is an "owner": when it moves or hides, only the instances it carries are rewritten. */
-    const batchDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }),
-      batchMats = new Map(),
+    const batchMats = new Map(),
       liveBatches = [];
     // A material that serves both plain and instanced meshes makes three.js look up its program at every switch.
     function batchMaterial(m) {
@@ -1990,9 +1963,7 @@
     }
     function instanced(f, n) {
       const b = new THREE.InstancedMesh(f.geometry, batchMaterial(f.material), n);
-      b.castShadow = f.castShadow;
-      b.receiveShadow = f.receiveShadow;
-      b.customDepthMaterial = batchDepth;
+      b.userData.batch = true;
       return b;
     }
     function liveBatch(space, bodies, isOwner) {
@@ -2009,7 +1980,7 @@
               owner = a;
               break;
             }
-          const key = `${o.geometry.uuid}:${o.material.uuid}:${o.castShadow}:${o.receiveShadow}`;
+          const key = `${o.geometry.uuid}:${o.material.uuid}`;
           if (!groups.has(key)) groups.set(key, []);
           groups.get(key).push({ o, owner });
         });
@@ -2119,7 +2090,7 @@
         if (!o.isMesh || o.isInstancedMesh || o.material.transparent) return;
         for (let p = o.parent; p && p !== fieldGroup; p = p.parent)
           if (fieldBags.some((a) => a.o === p)) return;
-        const key = o.geometry.uuid + ":" + o.material.uuid + ":" + o.castShadow + ":" + o.receiveShadow;
+        const key = o.geometry.uuid + ":" + o.material.uuid;
         if (!b.has(key)) b.set(key, []);
         b.get(key).push(o);
       });
@@ -5035,7 +5006,6 @@
         $(id).setAttribute("aria-pressed", String(mode === id));
       fieldGroup.visible = mode !== "studio";
       applyDetail();
-      floor.visible = mode === "studio";
       if (mode === "studio") for (const r of stringSegments) r.o.visible = true;
       focusPoint = null;
       panOffset.set(0, 0, 0);
@@ -5070,7 +5040,6 @@
       soloGroup.visible = false;
       root.visible = true;
       fieldGroup.visible = mode !== "studio";
-      floor.visible = mode === "studio";
       $("soloPart").setAttribute("aria-pressed", "false");
       $("soloNote").hidden = true;
     }
@@ -5089,13 +5058,10 @@
         const m = new THREE.Mesh(p.geo, p.mat);
         m.matrix.copy(p.matrix);
         m.matrixAutoUpdate = false;
-        m.castShadow = !p.mat.transparent;
-        m.receiveShadow = true;
         soloGroup.add(m);
       }
       soloGroup.visible = true;
       root.visible = false;
-      floor.visible = false;
       fieldGroup.visible = false;
       highlight.visible = false;
       soloGroup.updateMatrixWorld(true);
@@ -5617,7 +5583,6 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
         if (m) {
           updateVisibility();
           fieldGroup.visible = !!m.field;
-          floor.visible = !m.field;
           // Seen from above, the L4 platform would hide the robot: cut the picture 14 inches above the floor.
           renderer.clippingPlanes = which === "guide" ? [new THREE.Plane(V(0, -1, 0), 14 * U)] : [];
           startMarker.visible = false;
@@ -5841,19 +5806,10 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
       shapesFull = full;
       for (const o of lodMeshes) o.geometry = o.userData.lod[full ? 0 : 1];
     }
-    // three.js calls this at the start of the shadow pass, after it has listed the shapes of the main pass.
-    const shadowMatrices = sun.shadow.updateMatrices;
-    sun.shadow.updateMatrices = function (light) {
-      useShapes(false);
-      shadowMatrices.call(this, light);
-    };
-    renderer.shadowMap.autoUpdate = false;
-    let shadowStale = 2;
-    // Everything outside the shared batches that can throw a shadow.
-    const casters = [];
+    // Meshes outside the shared batches: watched to know when the picture has to be drawn again.
+    const loose = [];
     scene.traverse((o) => {
-      if (o.isMesh && o.castShadow && !(o.isInstancedMesh && o.customDepthMaterial))
-        casters.push({ o, last: new THREE.Matrix4(), shown: null });
+      if (o.isMesh && !o.userData.batch && !o.material.transparent) loose.push({ o, last: new THREE.Matrix4(), shown: null });
     });
     const rootLast = new THREE.Matrix4();
     let fieldShown = null,
@@ -5863,7 +5819,7 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
       rootLast.copy(root.matrixWorld);
       fieldShown = fieldGroup.visible;
       soloShown = soloRecord;
-      for (const c of casters) {
+      for (const c of loose) {
         const shown = isShown(c.o, null);
         if (shown === c.shown && (!shown || c.last.equals(c.o.matrixWorld))) continue;
         c.shown = shown;
@@ -5879,29 +5835,16 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
       if (full === detailShown) return;
       detailShown = full;
       useShapes(full);
-      shadowStale = 2;
     }
     function applyQuality() {
       const mobile = matchMedia("(max-width:760px), (pointer:coarse)").matches,
         cap = qualityMode === "high" ? 1.8 : qualityMode === "lite" ? 1 : mobile ? 1.25 : 1.5,
         eased = qualityMode === "auto" ? [1, 0.8, 0.65, 0.65][slowSteps] : 1;
       renderer.setPixelRatio(Math.max(Math.min(devicePixelRatio || 1, cap) * eased, 0.75));
-      renderer.shadowMap.enabled = qualityMode !== "lite";
-      sun.castShadow = renderer.shadowMap.enabled;
-      floor.material.opacity = renderer.shadowMap.enabled ? 0.18 : 0;
-      const n = qualityMode === "high" || (!mobile && qualityMode === "auto" && slowSteps < 2) ? 2048 : 1024;
-      if (sun.shadow.mapSize.x !== n) {
-        sun.shadow.mapSize.set(n, n);
-        if (sun.shadow.map) {
-          sun.shadow.map.dispose();
-          sun.shadow.map = null;
-        }
-        sun.shadow.needsUpdate = true;
-      }
       applyDetail();
-      shadowStale = 2;
+      stillFrames = 0;
     }
-    /* Auto quality: when frames stay slow, take one step down (resolution, then shadow size, then part detail).
+    /* Auto quality: when frames stay slow, take one step down (resolution twice, then part detail).
        A step that does not help is taken back, for example on a screen that only refreshes 30 times a second. */
     const pace60 = { sum: 0, n: 0, before: 0, done: false };
     function watchPace(realDt) {
@@ -6209,7 +6152,6 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
           .copy(parts[i].offset)
           .multiplyScalar(amount)
           .addScaledVector(parts[i].pull, i === active ? pulse : 0);
-      floor.position.y = mix(-0.14, -6.6, amount);
       viewYaw = 0.8 + (Math.PI * 2 * t) / 25;
       viewPitch = 0.49;
       const p = parts[active];
@@ -6318,7 +6260,6 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
             .copy(p.offset)
             .multiplyScalar(explodeAmount)
             .addScaledVector(p.pull, p === selected ? pull : 0);
-        floor.position.y = mix(-0.14, -6.6, explodeAmount);
         if (demo === "cables") cableFrame(elapsed);
         else if (isMech(demo)) {
           if (demo === "reload") applyDemo(demo, elapsed);
@@ -6347,7 +6288,7 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
       fieldGroup.updateMatrixWorld();
       watchPace(realDt);
       const batchesMoved = syncBatches();
-      if (sceneMoved() || batchesMoved) shadowStale = 2;
+      const moved = sceneMoved() || batchesMoved;
       const robotBox = boundsVisible();
       let target = robotBox.getCenter(V()),
         distance;
@@ -6431,20 +6372,12 @@ real = Math.min(t - hit, 1.9) / 24 + clamp(t - hit - 1.9, 0, 1.4) / 5 + Math.max
       sun.position.copy(root.position).add(V(35, 55, 30));
       sun.target.position.copy(root.position).add(V(0, 7, 0));
       sun.target.updateMatrixWorld(true);
-      // Shadows are drawn again only after something moved, and always with the light shapes.
-      if (shadowStale > 0) {
-        shadowStale--;
-        renderer.shadowMap.needsUpdate = true;
-      }
       // A picture where nothing moves is refreshed 10 times a second instead of 60.
-      const still = shadowStale === 0 && !(demo && !paused) && !free && close(stillView, camera.matrixWorld) && close(stillLens, camera.projectionMatrix);
+      const still = !moved && !(demo && !paused) && !free && close(stillView, camera.matrixWorld) && close(stillLens, camera.projectionMatrix);
       stillFrames = still ? stillFrames + 1 : 0;
       stillView.copy(camera.matrixWorld);
       stillLens.copy(camera.projectionMatrix);
-      if (stillFrames < 20 || stillFrames % 6 === 0) {
-        renderer.render(scene, camera);
-        useShapes(detailShown);
-      }
+      if (stillFrames < 20 || stillFrames % 6 === 0) renderer.render(scene, camera);
       drawLabels(
         soloRecord || isolated ? null : film?.active >= 0 ? parts[film.active] : selected,
         !soloRecord && (film ? film.amount > 0.05 : explodeAmount > 0.05),
