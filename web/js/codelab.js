@@ -577,6 +577,7 @@
         battery: options.battery ?? demo.battery ?? 100,
         drift: guide.drift[program][options.balance],
         autoLoad: options.loads && isAuto(program),
+        ...(guide.loadZ[program] && { loadZ: guide.loadZ[program] }),
       });
       return { rt, r, program, demo };
     }

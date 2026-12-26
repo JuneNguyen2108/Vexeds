@@ -706,5 +706,8 @@
     // Ground travel of the left and right side per wheel turn. "tuned" is the robot each program was trimmed for.
     // Route 4: the real robot drives about 1.9 mm for each mm in the code, measured in the test videos.
     drift: { auto: { tuned: [1.125, 0.9], equal: [1, 1] }, auto4: { tuned: [1.9, 1.9], equal: [1.9, 1.9] }, driver: { tuned: [0.9, 1.125], equal: [1, 1] } },
+    // Where the helper puts a match-load bag (field inches). Route 4: the marked spot inside the blue load zone (z 90 to 96.5).
+    // Route 3's tuned run does not drive that far, so it keeps the nearer spot (robot-runtime.js default).
+    loadZ: { auto4: 92.9 },
   };
 })();

@@ -347,12 +347,12 @@
   }
 
   class RobotRuntime extends Scheduler {
-    /** options: battery (0–100), drift ([left, right] ground travel factors), autoStart (touch the LED), autoLoad */
+    /** options: battery (0–100), drift ([left, right] ground travel factors), autoStart (touch the LED), autoLoad, loadZ (field inches) */
     constructor(lab, pad, options = {}) {
       super();
       this.lab = lab;
       this.pad = pad;
-      this.options = { battery: 100, drift: [1, 1], autoStart: true, autoLoad: false, ...options };
+      this.options = { battery: 100, drift: [1, 1], autoStart: true, autoLoad: false, loadZ: 80, ...options };
       this.shafts = new Map();
       this.edges = [];
       this.screen = new Screen();
@@ -684,7 +684,7 @@
         // The helper slides a bag into the robot's lane once it has backed away to shoot.
         const s = this.lab.getState(),
           p = this.lab.toField(s.p);
-        if (this.stats.shots > 0 && p.z < 60 && p.x > 53 && Math.cos(s.yaw) > 0.95) this.lab.load({ x: clamp(p.x + LOAD_OFFSET, 56, 67.6), z: 80 });
+        if (this.stats.shots > 0 && p.z < 60 && p.x > 53 && Math.cos(s.yaw) > 0.95) this.lab.load({ x: clamp(p.x + LOAD_OFFSET, 56, 67.6), z: this.options.loadZ });
       }
       this.lab.field(dt, {
         arm: this.armDeg / ARM_TOP,
