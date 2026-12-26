@@ -112,7 +112,7 @@
     return out;
   }
   /* ---------- preprocessor: #define (object and function macros), #if / #ifdef / #else; other directives are ignored ---------- */
-  function preprocess(raw) {
+  function preprocess(raw, numbers = []) {
     const macros = new Map(),
       toks = [],
       ifs = []; // open #if blocks: { on: this branch is used, taken: a branch was used, outer: the code around it is used }
@@ -169,7 +169,12 @@
           for (k = 3; row[k] && row[k].v !== ")"; k++) if (row[k].t === "id") params.push(row[k].v);
           k++;
         }
-        macros.set(name.v, { params, body: row.slice(k) });
+        const body = row.slice(k),
+          lit = body.at(-1);
+        macros.set(name.v, { params, body });
+        // #define NAME 80 is a number the reader can change, just like const double NAME = 80;
+        if (!params && lit?.t === "num" && (body.length === 1 || (body.length === 2 && body[0].v === "-")))
+          numbers.push({ name: name.v, type: lit.real ? "double" : "int", value: body.length === 2 ? -lit.v : lit.v, line: t.line, pos: body[0].pos, end: lit.end, constant: true });
       } else if (d === "undef") macros.delete(row[1]?.v);
       else if (!["include", "pragma", "region", "endregion"].includes(d))
         throw new CppError(`The simulator does not support "#${d ?? ""}".`, t.line);
@@ -336,14 +341,14 @@
     }
   }
   function build(source, errors, entry) {
-    const toks = preprocess(lex(source)),
+    const constants = [],
+      toks = preprocess(lex(source), constants),
       last = toks[toks.length - 1] || { line: 1, col: 1, end: 0 };
     toks.push({ t: "eof", v: "end of file", line: last.line, col: last.col, pos: source.length, end: source.length });
     let p = 0,
       uid = 0;
     const globals = new Map(),
       functions = new Map(),
-      constants = [],
       statics = [],
       head = [],
       fnCode = [];

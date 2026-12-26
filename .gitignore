@@ -1,0 +1,13 @@
+# Raw robot videos: most are over GitHub's 100 MB file limit
+**/test_videos/
+Skyward/*.mp4
+
+# Engineering notebooks and team photos: this repository is public
+**/Notebook/
+
+# Local editor and build files
+.vscode/
+build/
+
+# Too large for Cloudflare (25 MiB per file): kept locally only
+Shared/Build drawings.pdf

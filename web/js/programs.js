@@ -6,7 +6,7 @@
   const START = { x: 62, z: 48.4, yaw: -Math.PI / 2 }, // Auto start: tuned so the shipped numbers reach the L4 post
     START4 = { x: 62.1, z: 44.75, yaw: -Math.PI / 2 }, // Route 4 start: middle of the area where all three L4 bags land, as on the real robot
     OPEN = { x: 57, z: 55, yaw: 0 }, // free floor in front of the barrier
-    LANE = { x: 66, z: 53, yaw: 0 }; // shooting lane, blue bags straight ahead
+    LANE = { x: 66, z: 51, yaw: 0 }; // shooting lane, blue bags straight ahead
   /* Controller script: [controls held, milliseconds]. Everything is released between entries. */
   const S = {
     drive: [[{ A: 100 }, 1100], [{}, 300], [{ A: -100 }, 900], [{}, 300], [{ C: 70 }, 700], [{}, 300], [{ C: -70 }, 700], [{}, 500]],
@@ -143,6 +143,107 @@
     walk("autoRoutine", ["autoRoutine"]);
     return phases;
   }
+  /* The readable Route 4: every move is a step. [label of the same step in the program that runs, call, names, phase] */
+  const PLAIN = [
+    ["P1 fwd 10cm", "driveMm", 1], ["P1 LEFT 40", "turnTo", 1], ["P1 fwd to post", "driveMm", 1], ["P1 arm UP", "armUp", 1], ["L4#1 arm DOWN", "armDown", 1],
+    ["L4#2 back 30+", "driveMm", 2], ["L4#2 RIGHT gyro", "turnTo", 2], ["L4#2 fwd 120+ pick", "driveMm", 2], ["L4#2 back 130+", "driveMm", 2], ["L4#2 LEFT aim tower", "turnTo", 2],
+    ["L4#2 fwd to tower", "driveMm", 2], ["L4#2 arm UP", "armUp", 2], ["L4#2 arm DOWN", "armDown", 2],
+    ["L4#3 back 75", "driveMm", 3], ["L4#3 RIGHT gyro", "turnTo", 3], ["L4#3 fwd 80+ pick", "driveMm", 3], ["L4#3 back 80+", "driveMm", 3], ["L4#3 LEFT aim tower", "turnTo", 3],
+    ["L4#3 fwd to tower", "driveMm", 3], ["L4#3 arm UP (stays)", "armUp", 3],
+    ["BAG1 back 80+", "driveMm", 4], ["BAG1 LEFT 65", "turnTo", 4], ["BAG1 fwd 130", "driveMm", 4], ["BAG1 RIGHT to wall", "turnTo", 4], ["BAG1 fwd onto wall", "driveMm", 4],
+    ["BAG1 back 200", "backAndShoot", 5, LABELS["P2 extra back+fire1"]], ["P2 fwd 40cm", "wallRun", 5], ["P2 back40 + fire2", "backAndShoot", 5],
+    ["P3 #%d fwd 55cm+300", "wallRun", 6], ["P3 #%d back+shoot", "backAndShoot", 6],
+  ];
+  const MOVES = { driveMm: ["Drive straight", "Chạy thẳng"], turnTo: ["Turn", "Quay"], armUp: ["Arm up", "Nâng tay"], armDown: ["Arm down", "Hạ tay"], wallRun: ["Along the wall", "Đi dọc tường"], backAndShoot: ["Back and SHOOT", "Lùi và BẮN"] };
+  const callOf = (text) => /^(\w+)\(/.exec(text)?.[1];
+  function parsePlain(lines, range) {
+    const phases = [];
+    let phase = null,
+      step = null,
+      looped = false,
+      next = 0,
+      wait = []; // statements that prepare the next move
+    const walk = (fn) => {
+      const r = range(fn);
+      for (const s of statements(lines, r[0] + 1, r[1])) {
+        const name = callOf(s.text);
+        if (/^(while|for)\b/.test(s.text)) looped = true;
+        else if (s.text === "}") {
+          if (looped) step = null;
+          looped = false;
+        } else if (MOVES[name]) {
+          const known = PLAIN[next]?.[1] === name ? PLAIN[next++] : null,
+            key = known?.[2] ?? phase?.key ?? 1;
+          if (phase?.key !== key) phases.push((phase = { key, name: "part" + (phases.length + 1), n: phases.length + 1, names: GROUPS[key - 1][1], line: s.line, end: s.line, steps: [] }));
+          const line = wait[0]?.line ?? s.line,
+            loops = phase.steps.filter((q) => q.loop).length;
+          step = { id: looped ? "S." + (loops + 1) : `P${phase.n}.${phase.steps.length + 1}`, label: known?.[0] ?? s.text, names: known ? known[3] || LABELS[known[0]] : MOVES[name], fn, line, main: s.line, code: [...wait, { line: s.line, text: s.text }], loop: looped };
+          phase.steps.push(step);
+          phase.end = s.line;
+          wait = [];
+        } else if (/^(intakeOn|headingGoal)\b/.test(s.text)) wait.push({ line: s.line, text: s.text });
+        else if (name && /^\w+\(\);$/.test(s.text) && range(name) && lines.slice(...range(name)).some((l) => /\bdriveMm\(/.test(l)) && name !== fn) {
+          walk(name);
+          step = null;
+        } else if (step && name) {
+          step.code.push({ line: s.line, text: s.text });
+          phase.end = s.line;
+        }
+      }
+    };
+    walk("autoRoutine");
+    return phases;
+  }
+  /* Connects the program that runs with the readable one on the screen: where the first is, seen as a place in the second. */
+  const SAME = {
+    driveMm: "l4Drive l4Fwd l4Back l4FwdTower blockDrive wallFwdIn", turnTo: "turnTo l4GyroRight l4GyroBackTo blockTurn turnRightToWall", armUp: "armUp l4ArmUp", armDown: "armDownStart",
+    waitArmDown: "armDownWait", wallRun: "wallFwd wallFwdTime", backAndShoot: "wallBack extraBackAndShoot continuousBackShoot", pauseMs: "pauseMs", intakeOn: "intakeOn", intakeOff: "intakeOff",
+    checkBattery: "batteryWarn", startUp: "startupUntilReady startupSequence",
+  };
+  const MERGED = { "P2 extra back+fire1": "BAG1 back 200", "P2 wait bag 2": "P2 fwd 40cm", "P2 fwd 300 before #2": "P2 fwd 40cm", "P3 #%d wait": "P3 #%d fwd 55cm+300" };
+  /* Numbers that mean the same in both: [name in the program that runs, what to add]. */
+  const NUMBERS = {
+    DRIVE_SPEED: [["L4_DRIVE_SPEED"]], WALL_SPEED: [["WALL_SPEED"]], TURN_SPEED: [["TURN_MAX_SPEED"]], MIN_DRIVE: [["DRIVE_MIN_SPEED"]], MIN_TURN: [["TURN_MIN_SPEED"]],
+    FIRST_PULL_MS: [["PULL_MSEC"]], FIRE_MS: [["RELEASE_MSEC"]], AFTER_FIRE_MS: [["AFTER_SHOT_MSEC"]], RELOAD_MS: [["RELOAD_MSEC"]], BAG_OUT_MS: [["SHOT_OUT_MS"]],
+    ARM_UP: [["L4_ARM_UP_POS"], ["ARM_UP_POS", 10]], ARM_CLEAR: [["ARM_CLEAR_DEG"]], ARM_HOME_MS: [["ARM_INIT_MS"]], LOW_BATTERY: [["LOW_BATTERY_PCT"]],
+  };
+  function mirror(run, shown) {
+    const from = parseSteps(run).flatMap((p) => p.steps),
+      to = parseSteps(shown).flatMap((p) => p.steps),
+      lines = shown.split("\n"),
+      twin = Object.fromEntries(Object.entries(SAME).flatMap(([k, v]) => v.split(" ").map((q) => [q, k])));
+    const at = (re, a = 0) => lines.findIndex((l, i) => i >= a && re.test(l)) + 1;
+    const def = (name) => at(new RegExp(`^\\w+\\s+${name}\\s*\\(`)),
+      calls = (name, fn) => at(new RegExp(`^\\s+${name}\\(`), def(fn)),
+      twinStep = (label) => to.find((q) => q.label === (MERGED[label] ?? label));
+    return {
+      /* stack of the running program -> stack of the readable program */
+      frames(stack) {
+        const i = stack.findLastIndex((f) => from.some((q) => q.fn === f.name)),
+          out = stack[0]?.name === "main" ? [{ name: "main", line: 0 }] : [];
+        if (i < 0) {
+          const helper = stack.map((f) => twin[f.name]).find(Boolean);
+          if (out.length) out[0].line = helper ? calls(helper, "main") : at(/Led\.pressing\(\)/, def("main"));
+          if (helper) out.push({ name: helper, line: def(helper) });
+          return out;
+        }
+        if (out.length) out[0].line = calls("autoRoutine", "main");
+        const step = from.findLast((q) => q.fn === stack[i].name && q.line <= stack[i].line),
+          same = step && twinStep(step.label),
+          helper = twin[stack[i + 1]?.name];
+        if (!same) return [...out, { name: "autoRoutine", line: def("autoRoutine") }];
+        if (same.fn !== "autoRoutine") out.push({ name: "autoRoutine", line: calls(same.fn, "autoRoutine") });
+        out.push({ name: same.fn, line: (helper && same.code.find((c) => callOf(c.text) === helper)?.line) || same.main });
+        if (helper) out.push({ name: helper, line: def(helper) });
+        return out;
+      },
+      /* breakpoints on a move work in both programs; null: one of them is somewhere else */
+      breaks(set) {
+        const out = [...set].map((n) => from.find((q) => q.label === to.find((k) => k.main === n)?.label)?.line);
+        return out.includes(undefined) ? null : new Set(out);
+      },
+    };
+  }
   /* Reads the Auto route from the program: the phase functions in the order autoRoutine() calls them, and in each one
      the steps (stepPause labels) with the statements that belong to them. Works on edited programs too. */
   function parseSteps(source) {
@@ -155,6 +256,7 @@
     const root = range("autoRoutine");
     if (!root) return [];
     if (lines.slice(...root).some((l) => /\bstepPause\(/.test(l))) return parseInline(lines, range);
+    if (lines.slice(...root).some((l) => /\b(backAndShoot|driveMm)\(/.test(l)) && !lines.some((l) => /\bstepPause\(/.test(l))) return parsePlain(lines, range);
     const phases = [];
     for (let i = root[0] + 1; i < root[1]; i++) {
       const name = /^\s*(\w+)\(\);/.exec(lines[i])?.[1],
@@ -217,7 +319,7 @@
         { label: "TURN_FACTOR 0.8 → 0.5", set: { TURN_FACTOR: 0.5 }, effect: "The robot turns slower and is easier to aim.", demo: drive(S.turn, { title: "Full right turn" }) },
         { label: "RIGHT_TRIM 0.8 → 0.9", set: { RIGHT_TRIM: 0.9 }, effect: "The right wheels push harder, so the robot drifts left.", demo: drive(S.straight, { title: "Full speed ahead" }) },
         { label: "ARM_UP_POS 460 → 400", set: { ARM_UP_POS: 400 }, effect: "The L4 arm stops lower.", demo: drive(S.armUp, { title: "Raise the arm" }) },
-        { label: "RELEASE_MSEC 900 → 300", set: { RELEASE_MSEC: 300 }, effect: "The ratchet has no time to open, so the shot may not happen.", demo: drive(S.shot, { pose: LANE, title: "Collect and shoot" }) },
+        { label: "RELEASE_MSEC 900 → 300", set: { RELEASE_MSEC: 300 }, effect: "The bag still flies, because it leaves almost at once. On the real robot such a short release may give a weak shot, so test it.", demo: drive(S.shot, { pose: LANE, title: "Collect and shoot" }) },
         { label: "SHOOT_FRACTION 0.7 → 0.95", set: { SHOOT_FRACTION: 0.95 }, effect: "The arm must be almost at the top before F Up is allowed. Here it is, so the shot still happens.", demo: drive(S.shot, { pose: LANE, title: "Collect and shoot" }) },
       ],
     },
@@ -391,7 +493,7 @@
     {
       title: "Shooter in the background",
       text: "shootUpdate runs again and again while the robot drives or waits. It checks the clock: 0.9 s release, 0.1 s rest, 2.5 s pull. The demo drives while the shooter reloads by itself.",
-      demo: code("armUp(ARM_UP_POS, 100);\nstartShot();\nmoveTimed(1200, 40, 40, true);\nmoveTimed(1200, -40, -40, true);\nfinishShooter();", { title: "Reload while driving" }),
+      demo: code("armUp(ARM_UP_POS, 100);\nintakeOn();\ngoFwd(26);\npauseMs(700);\ndriveStraight(-310);\nstartShot();\nmoveTimed(1200, 40, 40, true);\nmoveTimed(1200, -40, -40, true);\nfinishShooter();", { title: "Collect, shoot, reload while driving", pose: { ...LANE, z: 46 } }),
       tries: [{ label: "RELOAD_MSEC 2500 → 4000", set: { RELOAD_MSEC: 4000 }, effect: "A longer wait between two shots." }],
     },
     {
@@ -406,10 +508,10 @@
     {
       title: "Shoot while backing up",
       text: "The robot does not stop to shoot. It backs up for 0.25 s, releases the bands, then rolls a little farther. This saves time on every shot.",
-      demo: code("armUp(ARM_UP_POS, 100);\nintakeOn();\ngoFwd(20);\npauseMs(700);\nbackAndShoot(SHOT_BACK_LEFT, SHOT_BACK_RIGHT);\nfinishShooter();", { title: "Collect, back up, shoot", pose: { ...LANE, z: 54 } }),
+      demo: code("armUp(ARM_UP_POS, 100);\nintakeOn();\ngoFwd(20);\npauseMs(700);\nbackAndShoot(SHOT_BACK_LEFT, SHOT_BACK_RIGHT);\nfinishShooter();", { title: "Collect, back up, shoot", pose: { ...LANE, z: 48 } }),
       tries: [
         { label: "SHOT_PREROLL_MS 250 → 0", set: { SHOT_PREROLL_MS: 0 }, effect: "The bands release as soon as the robot starts to back up." },
-        { label: "RELEASE_MSEC 900 → 300", set: { RELEASE_MSEC: 300 }, effect: "The ratchet has no time to open, so there is no shot." },
+        { label: "RELEASE_MSEC 900 → 300", set: { RELEASE_MSEC: 300 }, effect: "The bag still flies, because it leaves almost at once. On the real robot such a short release may give a weak shot, so test it." },
       ],
     },
     {
@@ -440,7 +542,7 @@
       title: "P6 and P7: shoot onto L3",
       text: "P6 fires the first two shots. P7 repeats: 56 cm forward to the loading zone, 55 cm back while shooting. It never stops by itself, so be ready to press F Down when you practice.",
       text2: "This demo starts in the lane beside the right wall, straight in line with the blue goal, with a blue bag ahead.",
-      demo: code("armUp(ARM_UP_POS, 100);\nintakeOn();\ngoFwd(22);\npauseMs(700);\nphase6_FirstTwoShots();\nphase7_SpamLoop();\nfinishShooter();", { seconds: 32, pose: { x: 66, z: 57, yaw: 0 }, view: "field", title: "P6, then the P7 loop" }),
+      demo: code("armUp(ARM_UP_POS, 100);\nintakeOn();\ngoFwd(22);\npauseMs(700);\nphase6_FirstTwoShots();\nphase7_SpamLoop();\nfinishShooter();", { seconds: 32, pose: { x: 66.4, z: 52, yaw: -0.025 }, view: "field", title: "P6, then the P7 loop" }),
       tries: [
         { label: "SPAM_MAX_CYCLES 0 → 3", set: { SPAM_MAX_CYCLES: 3 }, effect: "Three rounds, then the robot stops by itself." },
         { label: "SPAM_FWD_CM 56 → 40", set: { SPAM_FWD_CM: 40 }, effect: "The robot does not reach the loading zone." },
@@ -458,6 +560,92 @@
           effect: "Marks the run as stopped after P3, so P4 to P7 are skipped.",
         },
       ],
+    },
+  ];
+  const yellow = (text, more) => code(text, { preload: true, ...more });
+  const auto4 = [
+    {
+      title: "Tools and motor ports",
+      text: "Loads the VEX library, then tells the Brain which motor sits in which port. The two shooter motors form one group, so they always turn together.",
+      demo: code("setWheels(40, 40);\npauseMs(900);\nstopWheels();", { title: "Both wheels forward" }),
+      tries: [
+        { label: "Right wheel: PORT12 → PORT9", find: "RightWheel = motor(PORT12, false)", put: "RightWheel = motor(PORT9, false)", effect: "Port 9 is empty. Only the left wheel pushes and the robot swings right." },
+        { label: "Left wheel: true → false", find: "LeftWheel  = motor(PORT7, true)", put: "LeftWheel  = motor(PORT7, false)", effect: "The left wheel runs backwards, so the robot spins." },
+      ],
+    },
+    {
+      title: "All the numbers in one place",
+      text: "Every important number has a name here. Each motor has its own speed because each job needs something different. Change one number, run, write down the result.",
+      demo: code("driveMm(200, DRIVE_SPEED);\nturnTo(90);", { title: "Drive 200 mm, turn right 90°" }),
+      tries: [
+        { label: "DRIVE_SPEED 80 → 40", set: { DRIVE_SPEED: 40 }, effect: "The robot drives slower and needs more time for the same distance." },
+        { label: "TURN_SPEED 34 → 20", set: { TURN_SPEED: 20 }, effect: "The turn is slower. The final angle stays the same." },
+      ],
+    },
+    {
+      title: "What the robot remembers",
+      text: "Variables are sticky notes: was the run stopped, which way should the robot face, and what is the shooter doing. The Live tab shows them while the program runs.",
+      demo: code("headingGoal = 20;\ndriveMm(200, DRIVE_SPEED);", { title: "headingGoal = 20, then drive", tab: "live" }),
+    },
+    {
+      title: "Small helper functions",
+      text: "Jobs that come back many times get a name. pauseMs waits but still listens to the F Down stop button. travelMm turns wheel degrees into millimeters.",
+      demo: code("setWheels(50, 50);\npauseMs(900);\nstopWheels();", { title: "setWheels(50, 50) for 0.9 s" }),
+      tries: [
+        { label: "setWheels(50, -50)", code: "setWheels(50, -50);\npauseMs(900);\nstopWheels();", effect: "One wheel forward, one back: the robot spins in place." },
+        { label: "setWheels(80, 40)", code: "setWheels(80, 40);\npauseMs(900);\nstopWheels();", effect: "The left wheel is faster, so the robot curves right." },
+      ],
+    },
+    {
+      title: "Battery and Touch LED",
+      text: "A weak battery pulls the bands more slowly, so the reload time is no longer enough. The program checks before the run: three red flashes and the percentage on the screen. This demo has a 65% battery.",
+      demo: code("checkBattery();\npauseMs(600);", { title: "Battery at 65%", battery: 65 }),
+      tries: [{ label: "LOW_BATTERY 70 → 60", set: { LOW_BATTERY: 60 }, effect: "65% no longer counts as low, so there are no red flashes." }],
+    },
+    {
+      title: "Start-up: shooter, arm, gyro",
+      text: "Purple: the shooter pulls back and the arm goes down. Blinking yellow: the gyro calibrates, do not touch the robot. Green: ready.",
+      demo: { kind: "boot", from: "startUp", until: "autoRoutine", pose: OPEN, view: "follow", title: "Start-up" },
+      tries: [{ label: "FIRST_PULL_MS 5000 → 1000", set: { FIRST_PULL_MS: 1000 }, effect: "The bands are not fully pulled. Check Bands pulled in Results." }],
+    },
+    {
+      title: "PID: drive straight and turn",
+      text: "A runner who wants to stop exactly at 100 m slows down from about 80 m. P: far away fast, close by slow. D: brake when rushing. I: add a little power when it is stuck just short.",
+      demo: code("driveMm(250, DRIVE_SPEED);\nturnTo(90);", { title: "driveMm(250), then turnTo(90)" }),
+      tries: [
+        { label: "KP_DRIVE 1.2 → 0.3", set: { KP_DRIVE: 0.3 }, effect: "It starts to slow down much earlier, so the same distance takes longer." },
+        { label: "KP_TURN 0.9 → 0.3", set: { KP_TURN: 0.3 }, effect: "The turn slows down earlier and takes longer." },
+        { label: "turnTo(-40)", code: "turnTo(-40);", effect: "Negative angles turn left. This is the first turn of the route." },
+      ],
+    },
+    {
+      title: "Intake and L4 arm",
+      text: "The intake is only on or off. The arm drives to its angle and holds it, so the bag cannot pull it down. armDown lets the robot leave as soon as the arm is clear of the post.",
+      demo: yellow("armUp(500);\narmDown();\nwaitArmDown();", { title: "Arm up, wait, arm down" }),
+      tries: [{ label: "ARM_UP 460 → 400", set: { ARM_UP: 400 }, effect: "The cage does not tip far enough, so the yellow bag stays in it." }],
+    },
+    {
+      title: "Shooter as a state machine",
+      text: "LOADED, FIRING, PAUSING, RELOADING, and back to LOADED. The shooter is always in exactly one state. It runs in its own task, so the robot can drive while the bands are pulled again.",
+      demo: code("armUp(0);\nintakeOn();\ndriveMm(200, 60);\npauseMs(700);\ndriveMm(-200, 60);\nfireRequest = true;\npauseMs(1100);\ndriveMm(150, 40);\ndriveMm(-150, 40);", { title: "Collect, shoot, then drive while reloading", pose: { ...LANE, x: 66.5, z: 46 } }),
+      tries: [{ label: "RELOAD_MS 2500 → 1200", set: { RELOAD_MS: 1200 }, effect: "The bands are not fully pulled. Check Bands pulled in Results." }],
+    },
+    {
+      title: "Along the wall, shoot while backing",
+      text: "The nose points a little into the wall, so the robot leans on it and cannot drift into the field. backAndShoot backs up to the yellow barrier and fires while it still pushes against it.",
+      demo: run("autoRoutine", null, { before: "P3 #%d fwd 55cm+300", title: "Up to the second shot" }),
+      tries: [{ label: "WALL_SPEED 90 → 50", set: { WALL_SPEED: 50 }, effect: "The moves along the wall take longer." }],
+    },
+    {
+      title: "The route",
+      text: "The functions above become the match plan, one line for each job on the field: three yellow bags on L4, then color bags to L3 again and again.",
+      demo: run("autoRoutine", null, { before: "BAG1 back 80+", title: "Three yellow bags on L4" }),
+      tries: [{ label: "Turn 66° → 70° for bag 3", find: "turnTo(29); ", put: "turnTo(33); ", effect: "The robot meets the third yellow bag with another part of the intake." }],
+    },
+    {
+      title: "main: the program starts here",
+      text: "From top to bottom: battery, start-up, wait for a finger on the light, then run the route.",
+      demo: run("autoRoutine", null, { seconds: 60, title: "Full 60-second Auto" }),
     },
   ];
   /* Reads "PHẦN n ★ TITLE" banners and the comment block under them. */
@@ -498,7 +686,11 @@
       11: "Once the light warns, it keeps blinking until restart. Change the battery.", 12: "R Up does nothing during a shot, while the arm moves, or when it is already up.",
       13: "calibrateAll must come before the buttons are connected.",
     },
-    auto4: {},
+    auto4: {
+      1: "If you move a cable, change the port number here too.", 2: "Change only ONE number at a time and write down the result.", 5: "This only warns. The driver decides about the battery.",
+      6: "The gyro takes the direction at this moment as 0. A crooked start makes the whole run crooked.", 7: "Too much P and the robot overshoots. Too much I and it swings.",
+      9: "Shoot only in the state LOADED. Shooting while it pulls makes the gears slip.",
+    },
     auto: {
       1: "The ports must match the driver program.", 2: "These numbers were measured on this robot and field. Measure again after changing wheels or battery.",
       3: "If it turns too far, lower TURN_MAX_SPEED first.", 4: "Change ARM_SIGN only if the arm moves the wrong way.", 5: "To stop Auto at once, press F Down.",
@@ -509,8 +701,8 @@
       18: "The last step of P5 keeps moving on purpose.", 19: "0 means no limit. Stand ready to press F Down.", 20: "After a run the light keeps blinking. Restart the program to run again.",
     },
   };
-  window.ZenithGuide = { STEPS, PHASES, parseSteps,
-    parts: { auto, auto4: [], driver }, care, parseParts, START, STARTS: { auto: START, auto4: START4 }, OPEN, LANE,
+  window.ZenithGuide = { STEPS, PHASES, parseSteps, mirror, NUMBERS,
+    parts: { auto, auto4, driver }, care, parseParts, START, STARTS: { auto: START, auto4: START4 }, OPEN, LANE,
     // Ground travel of the left and right side per wheel turn. "tuned" is the robot each program was trimmed for.
     // Route 4: the real robot drives about 1.9 mm for each mm in the code, measured in the test videos.
     drift: { auto: { tuned: [1.125, 0.9], equal: [1, 1] }, auto4: { tuned: [1.9, 1.9], equal: [1.9, 1.9] }, driver: { tuned: [0.9, 1.125], equal: [1, 1] } },

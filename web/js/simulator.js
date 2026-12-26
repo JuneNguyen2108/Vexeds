@@ -3575,18 +3575,56 @@
       }
       return { ...s, y };
     }
+    /* A bag that lands on L3 slides off the pile and comes to rest with its whole body on the top step: the lowest of
+       the four places there, then the nearest. It never moves a bag up to L3: the bag must land on L3 by itself. */
+    const REST_U = [6.25, 2.6],
+      REST_V = [6.15, 2.8],
+      REST_TIME = 0.3;
+    function fdRestOnTop(id, p, s) {
+      const d = fieldLayout.pyramids.find((q) => q.color === s.color),
+        half = bagDims.halfHeight * blueStackScale,
+        top = fieldLayout.tiers[2].height * U;
+      let best = null;
+      for (const v of REST_V)
+        for (const u of REST_U) {
+          const q = F(d.corner[0] + d.direction[0] * u, d.corner[1] + d.direction[1] * v);
+          let y = top;
+          free.bags.forEach((b, i) => {
+            if (i === id || b.status !== "landed" || b.surface !== s.id) return;
+            const at = b.rest?.to || fieldBags[i].o.position;
+            if (Math.hypot(at.x - q.x, at.z - q.z) < 4) y = Math.max(y, at.y + half);
+          });
+          q.y = y + half;
+          const far = Math.hypot(q.x - p.x, q.z - p.z);
+          if (!best || q.y < best.q.y - 0.01 || (q.y < best.q.y + 0.01 && far < best.far)) best = { q, far };
+        }
+      return { from: p.clone(), to: best.q, time: 0 };
+    }
+    function fdUpdateRests(dt) {
+      free.bags.forEach((b, i) => {
+        const r = b.rest;
+        if (!r || b.status !== "landed" || r.time >= REST_TIME) return;
+        r.time += dt;
+        const k = ease(clamp(r.time / REST_TIME, 0, 1)),
+          o = fieldBags[i].o;
+        o.position.lerpVectors(r.from, r.to, k);
+      });
+    }
     function fdFinishLanding(id, p, s) {
       const b = fieldBags[id],
         r = free.bags[id],
         level = s.level;
       const scale = level ? (level === 4 ? l4StackScale : blueStackScale) : 1;
       p.y = s.y + bagDims.halfHeight * scale;
+      const rest = level === 3 ? fdRestOnTop(id, p, s) : null;
       const lo = F(0.5, 0.5),
         hi = F(72.5, 96.5);
-      const outside = p.x < lo.x || p.x > hi.x || p.z < lo.z || p.z > hi.z;
+      // L3 reaches a little past the field line, up to the black plate, so only a floor bag can be outside.
+      const outside = !level && (p.x < lo.x || p.x > hi.x || p.z < lo.z || p.z > hi.z);
       placePhysicalBag(id, p, free.yaw, 0, scale, false);
       r.status = outside ? "out" : level ? "landed" : "floor";
       r.surface = s.id;
+      r.rest = outside ? null : rest;
       r.points = outside
         ? 0
         : level === 4
@@ -3608,6 +3646,7 @@
       free.held = null;
     }
     function fdUpdateFlights(dt) {
+      fdUpdateRests(dt);
       for (let i = free.flights.length - 1; i >= 0; i--) {
         const a = free.flights[i],
           old = a.p.clone();
@@ -3615,6 +3654,15 @@
         a.p.addScaledVector(a.v, dt);
         a.p.y -= 0.5 * GRAVITY * dt * dt;
         a.v.y -= GRAVITY * dt;
+        // The black plate behind L3 stops a bag that flies a little too far; it then drops onto L3.
+        for (const d of fieldLayout.pyramids) {
+          const u = (fieldX(a.p) - d.corner[0]) * d.direction[0],
+            v = (fieldZ(a.p) - d.corner[1]) * d.direction[1],
+            stop = 0.36 + bagDims.depth / 2 / U;
+          if (u < 0 || u > 6.25 || v >= stop || v < stop - 2 || a.p.y < 8 * U || a.p.y > 10 * U + bagDims.halfHeight) continue;
+          a.p.z += (stop - v) * d.direction[1] * U;
+          a.v.x = a.v.z = 0;
+        }
         const before = fdLandingSurface(old, a.id);
         let surf = fdLandingSurface(a.p, a.id),
           half = bagDims.halfHeight * (surf.level ? (surf.level === 4 ? l4StackScale : blueStackScale) : 1),
@@ -4130,6 +4178,9 @@
       for (let i = 0; i < f.bags.length; i++)
         if (f.bags[i].status === "floor") f.bags[i].points = fdFloorPoints(fieldBags[i]);
     }
+    // Code Lab fires while the robot still backs up, which shortens the shot. This factor brings a fully pulled shot
+    // back to the middle of L3. Fitted to the simulator, not measured on the robot.
+    const LAB_SHOT = 1.045;
     /* Carriage reached the front stop. Returns "shot", "blocked" or "empty". */
     function labFire(power) {
       const h = free.held;
@@ -4140,7 +4191,7 @@
       const v = shooterDir
         .clone()
         .applyAxisAngle(Y, free.yaw)
-        .multiplyScalar(fdLaunchSpeed * power * (clear ? 1 : 0.2))
+        .multiplyScalar(fdLaunchSpeed * LAB_SHOT * power * (clear ? 1 : 0.2))
         .add(free.bodyVelocity || V());
       fdAir(h.id, getShooterBagPoint(), v);
       free.shots++;

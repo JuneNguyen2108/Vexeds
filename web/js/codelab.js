@@ -31,6 +31,27 @@
       PROGRAMS = ["auto", "auto4", "driver"], // Auto Route 3, Auto Route 4, Driver
       NAMES = { auto: "Auto Route 3", auto4: "Auto Route 4", driver: "Driver" },
       isAuto = (name) => name !== "driver";
+    /* Route 4 shows a readable program and runs the robot's own one. Numbers that both have are passed on. */
+    const twins = {};
+    for (const k of PROGRAMS) if (sources[k].run) twins[k] = guide.mirror(sources[k].run, sources[k].text);
+    function twinOf(program, source) {
+      if (!twins[program]) return null;
+      const shown = compile(source);
+      let plain = source,
+        run = sources[program].run;
+      if (source !== sources[program].text) {
+        const was = originalNumbers[program],
+          moved = shown.constants.filter((c) => was.has(c.name) && was.get(c.name).value !== c.value).sort((a, b) => b.pos - a.pos);
+        for (const c of moved) {
+          if (!guide.NUMBERS[c.name]) return null;
+          plain = plain.slice(0, c.pos) + was.get(c.name).text + plain.slice(c.end);
+        }
+        if (plain !== sources[program].text) return null; // other edits: the program on the screen runs itself
+        const set = new Map(moved.flatMap((c) => guide.NUMBERS[c.name].map(([name, add = 0]) => [name, c.value + add])));
+        for (const c of compile(run).constants.filter((q) => set.has(q.name)).sort((a, b) => b.pos - a.pos)) run = run.slice(0, c.pos) + formatNumber(c, set.get(c.name)) + run.slice(c.end);
+      }
+      return { ...twins[program], run };
+    }
     const saved = (() => {
       try {
         return JSON.parse(localStorage.getItem(STORE)) || {};
@@ -223,7 +244,11 @@
       if (!n) return;
       const set = breakpoints[state.program];
       if (!set.delete(n)) set.add(n);
-      if (session?.rt && session.program === state.program) session.rt.breakpoints = playing() ? set : new Set();
+      if (session?.rt && session.program === state.program) {
+        const on = session.twin ? session.twin.breaks(set) : set;
+        session.rt.breakpoints = playing() ? on || new Set() : new Set();
+        if (!on && playing()) say("This breakpoint starts to work the next time you run.");
+      }
       drawn = "";
       drawEditor();
     });
@@ -324,8 +349,7 @@
         more = $("clMore");
       more.replaceChildren();
       if (!p) {
-        if (state.program === "auto4" && !edited) card.replaceChildren(el("p", {}, "Route 4 has no lesson parts. Use the Path tab to follow the robot and the Code tab to edit. The simulation options are below."));
-        else card.replaceChildren(el("p", {}, 'This file has no "PHẦN" headings, so there are no parts to pick. You can still edit it and run the whole program.'));
+        card.replaceChildren(el("p", {}, 'This file has no "PHẦN" headings, so there are no parts to pick. You can still edit it and run the whole program.'));
         return;
       }
       const d = demoOf(),
@@ -478,6 +502,7 @@
     for (const t of ["wheel", "touchmove", "pointerdown"]) pathBox.addEventListener(t, () => (handsOn = performance.now()), { passive: true });
     /* The frame of the function with the steps that is running, never a helper it calls. */
     const phaseFrame = (at) => at.findLast((f) => route.some((p) => p.steps.some((q) => q.fn === f.name)));
+    const seen = (s, task) => (s.twin ? s.twin.frames(frames(task)) : frames(task));
     const frames = (task) => (task?.stack || []).map((f, i, all) => ({ name: f.name, line: all[i + 1]?.from ?? task.line }));
     function followPath(at, time) {
       const f = phaseFrame(at);
@@ -529,11 +554,14 @@
       clearTimeout(say.timer);
       if (msg) say.timer = setTimeout(() => say(""), 7000);
     };
-    const HEAD = "\nvoid labDemo() { initDrive(); autoRunning = true; zeroHeading();\n";
+    // Demo code of one part. Route 4 has the shooter in its own task; the demo ends when the shooter is loaded again.
+    const HEAD = "\nvoid labDemo() { initDrive(); autoRunning = true; zeroHeading();\n",
+      HEAD4 = "\nvoid labDemo() { Gyro.setRotation(0, degrees); task shooterThread(shooterTask);\n",
+      TAIL4 = "\nwhile (!aborted && (fireRequest || shooterState != LOADED)) { wait(10, msec); } aborted = true;";
     function build(source, demo, codeText) {
       const n = source.split("\n").length;
       if (demo.kind !== "snippet") return compile(source);
-      const r = compile(source + HEAD + codeText + "\n}\n", "labDemo");
+      const r = compile(/\bint shooterTask\(/.test(source) ? source + HEAD4 + codeText + TAIL4 + "\n}\n" : source + HEAD + codeText + "\n}\n", "labDemo");
       r.errors = r.errors.map((e) => (e.line > n ? { ...e, demo: Math.max(1, Math.min(codeText.split("\n").length, e.line - n - 1)) } : e));
       return r;
     }
@@ -555,7 +583,7 @@
     /* Starts one pass. kind "base" = the original program at full speed, "main" = the visible run. */
     function beginPass(kind) {
       const s = session,
-        source = kind === "base" ? sources[s.program].text : s.source,
+        source = kind === "base" ? (s.twin ? sources[s.program].run : sources[s.program].text) : s.twin?.run ?? s.source,
         codeText = kind === "base" ? s.demo.code : s.code,
         d = s.demo,
         made = makeRun(source, d, codeText);
@@ -604,7 +632,7 @@
       if (d.script && d.kind === "driver") queue(d.script);
       if (d.inputs) queue(d.inputs);
       if (s.pass === "main") {
-        rt.breakpoints = breakpoints[s.program];
+        rt.breakpoints = s.twin ? s.twin.breaks(breakpoints[s.program]) || new Set() : breakpoints[s.program];
         if (isAuto(s.program)) resetPath();
       }
     }
@@ -684,7 +712,9 @@
         return true;
       };
       s.changed = s.source !== sources[s.program].text || (demo.kind === "snippet" && s.code !== demo.code);
-      s.key = JSON.stringify([s.program, demo, options]);
+      const twin = demo.kind === "route" ? twinOf(s.program, s.source) : null;
+      s.twin = twin?.breaks(breakpoints[s.program]) ? twin : null;
+      s.key = JSON.stringify([s.program, demo, options, !!s.twin]);
       clearPaths();
       const needBase = s.changed && options.compare && !demo.manual && !cache.has(s.key);
       const errors = beginPass(needBase ? "base" : "main");
@@ -833,7 +863,7 @@
     /* Auto's main() sits in its own loop only while it waits for the LED. */
     function waitsForTouch(s) {
       const rt = s.rt;
-      return isAuto(s.program) && /Touch the LED/i.test(rt.screen.rows.join(" ")) && rt.main?.stack.length === 1;
+      return isAuto(s.program) && (/Touch the LED/i.test(rt.screen.rows.join(" ")) || rt.ledName === "green") && rt.main?.stack.length === 1;
     }
     /* The color always comes from the program. The words come from what the program is doing. */
     function ledMeaning(s) {
@@ -847,11 +877,13 @@
         if (is("batteryLow")) return say("Battery low: change it", "Pin yếu: thay pin");
         return is("controlsEnabled") ? say("Ready to drive", "Sẵn sàng lái") : say("Controls locked", "Tay cầm đang khóa");
       }
-      if (inMain(rt, "batteryWarn")) return say("Checking the battery", "Kiểm tra pin");
+      if (inMain(rt, "batteryWarn") || inMain(rt, "checkBattery")) return say("Checking the battery", "Kiểm tra pin");
       if (inMain(rt, "startupSequence")) return ledMemory.includes("#yellow") ? say("Gyro check: do not touch", "Chỉnh con quay: đừng chạm") : say("Getting ready", "Đang chuẩn bị");
-      if (inMain(rt, "startupUntilReady")) return say("Check failed: press E Up (T)", "Chưa đạt: bấm E Up (T)");
-      if (is("autoAborted")) return say("Auto stopped", "Auto bị dừng");
-      if (is("autoRunning")) return s.phase === "done" ? say("Time is up", "Hết giờ") : say("Auto is running", "Auto đang chạy");
+      if (inMain(rt, "prepareMechanisms")) return say("Getting ready", "Đang chuẩn bị");
+      if (inMain(rt, "calibrateGyro")) return say("Gyro check: do not touch", "Chỉnh con quay: đừng chạm");
+      if (inMain(rt, "startupUntilReady") || inMain(rt, "startUp")) return say("Check failed: press E Up (T)", "Chưa đạt: bấm E Up (T)");
+      if (is("autoAborted") || is("aborted")) return say("Auto stopped", "Auto bị dừng");
+      if (is("autoRunning") || (!rt.watches.has("autoRunning") && inMain(rt, "autoRoutine"))) return s.phase === "done" ? say("Time is up", "Hết giờ") : say("Auto is running", "Auto đang chạy");
       if (inMain(rt, "autoRoutine")) return say("Auto finished", "Auto đã xong");
       return waitsForTouch(s) ? say("Touch me to start", "Chạm đèn để bắt đầu") : "";
     }
@@ -918,7 +950,7 @@
       if (s.fast) return "Running the original first, to compare…";
       if (s.phase === "skip") return "Skipping the start-up…";
       if (s.phase === "boot" && !s.hold) return waitsForTouch(s) ? "Touch the LED to start" : "Start-up";
-      if (s.broke && s.hold) return `Paused at line ${s.rt.paused?.line ?? ""}`;
+      if (s.broke && s.hold) return `Paused at line ${(s.twin ? seen(s, s.rt.paused).at(-1)?.line : s.rt.paused?.line) ?? ""}`;
       return s.hold ? "Paused" : "Running";
     }
     function syncLive() {
@@ -941,7 +973,7 @@
       // where is the program?
       const task = rt.paused || rt.main,
         stack = task?.stack || [];
-      const at = frames(task),
+      const at = seen(s, task),
         max = lines.length,
         p = s.whole ? null : parts.find((q) => q.n === s.part);
       const live = at.length && s.program === state.program && s.phase !== "skip" && (s.phase !== "boot" || s.hold) && !s.fast,
@@ -1041,8 +1073,15 @@
       for (const [port, sh] of [...rt.shafts].sort((a, b) => a[0] - b[0]))
         row("clMotors", port, `${port} · ${sh.wire?.sign ? sh.wire.part : "nothing here"}`, (sh.wire?.sign ? fmt(sh.speed * sh.wire.sign / 7.2) : "0") + "%", sh.wire?.sign ? (sh.speed * sh.wire.sign) / 720 : 0);
       const fixed = new Set(built.constants.filter((c) => c.constant).map((c) => c.name));
-      for (const [name, get] of rt.watches) {
-        if (fixed.has(name)) continue;
+      const TWIN = { autoAborted: "aborted", targetHeading: "headingGoal", shooterRequest: "fireRequest" };
+      if (s.twin) {
+        const shaft = rt.role("shootA"),
+          way = shaft ? shaft.speed * shaft.wire.sign : 0;
+        row("clVars", "shooterState", "shooterState", rt.watches.get("shooterLoaded")?.() && way >= 0 ? "LOADED" : way < 0 ? "FIRING" : way > 0 ? "RELOADING" : "PAUSING");
+      }
+      for (const [own, get] of rt.watches) {
+        const name = s.twin ? TWIN[own] : own;
+        if (!name || fixed.has(name)) continue;
         const v = get();
         if (!["number", "boolean", "string"].includes(typeof v)) continue;
         row("clVars", name, name, typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(2)) : String(v));

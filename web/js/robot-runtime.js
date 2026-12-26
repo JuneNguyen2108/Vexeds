@@ -14,7 +14,7 @@
     ARM_TOP = 465, // motor degrees at the upper working position
     ARM_STOP = 480, // upper hard stop
     PULL_DEG = 1400, // motor degrees from released to fully drawn
-    CLUTCH_DEG = 300, // reverse travel that opens the ratchet
+    CLUTCH_DEG = 60, // reverse travel that opens the ratchet; in the test videos the bag leaves almost at once
     FIRE_MS = 110;
   // What each Smart Port is wired to on the robot, and which way that motor faces.
   const WIRING = {
