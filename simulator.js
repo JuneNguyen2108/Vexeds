@@ -637,7 +637,7 @@
       "Drivetrain & chassis",
       "Drivetrain",
       [
-        "Each side has one motor on a 48-tooth gear. Idlers carry the motion to a 24-tooth gear on each omni wheel, so the wheels turn twice per motor turn.",
+        "Rear to front, each side has 24, 36, 24, 48 and 24 teeth. The motor turns the 48; the outer 24s turn the omni wheels, twice per motor turn. The 36 and the middle 24 are idlers: they carry the motion and do not change the ratio.",
         "Double 2 × 20 beams hold every axle on both sides.",
       ],
       [0, -6, -2],
@@ -723,12 +723,25 @@
       const r = rig(parent, name, V(x, y, z));
       return (cadRigs[name] = r);
     };
-    // Drive shafts, front to rear. Ratios are turns per wheel turn; the minus sign is the opposite direction.
-    const DRIVE_SHAFTS = { a: [2.506, -5, 1], b: [2.506, -3, -1], c: [2.006, -0.5, 24 / 36], d: [2.506, 3, -0.5], e: [2.506, 6, 1] };
+    // Drive shafts, rear to front: y, z, teeth. a and e carry the wheels, d the motor, b and c are idlers.
+    const DRIVE_SHAFTS = { a: [2.506, -5, 24], b: [2.006, -2.5, 36], c: [2.506, 0, 24], d: [2.506, 3, 48], e: [2.506, 6, 24] };
+    // Every gear is drawn with a gap at angle 0. Starting at the motor, turn each one so its teeth fall into the gaps of the last.
+    const drivePhase = { d: 0 };
+    for (const [from, to] of ["dc", "cb", "ba", "de"]) {
+      const [y0, z0, n0] = DRIVE_SHAFTS[from],
+        [y1, z1, n1] = DRIVE_SHAFTS[to],
+        line = Math.atan2(z1 - z0, y1 - y0),
+        pitch = (2 * Math.PI) / n1,
+        tooth = line + Math.PI + pitch / 2 - (n0 * (drivePhase[from] + Math.PI / n0 - line)) / n1,
+        turn = tooth - pitch / 2;
+      drivePhase[to] = turn - Math.round(turn / pitch) * pitch;
+    }
     const driveSpin = [];
     for (const s of ["L", "R"])
-      for (const [k, [y, z, ratio]] of Object.entries(DRIVE_SHAFTS))
-        driveSpin.push({ o: spin("drive" + s + k, mDrive, y, z), side: s, ratio });
+      Object.entries(DRIVE_SHAFTS).forEach(([k, [y, z, teeth]], i) =>
+        // Turns per wheel turn. Neighbours turn opposite ways.
+        driveSpin.push({ o: spin("drive" + s + k, mDrive, y, z), side: s, ratio: ((i % 2 ? -1 : 1) * 24) / teeth, phase: drivePhase[k] }),
+      );
 
     // Conveyor: the chain runs around two 16-tooth sprockets, 21 pitches apart.
     const beltAxis = V(0, 5.044 - 19.092, 17.288 - 1.684).normalize(),
@@ -993,7 +1006,9 @@
         fromPhoto = new Set(CAD.photo),
         partId = (re) => CAD.parts.findIndex((p) => re.test(p[1])),
         inverse = (o) => o.matrixWorld.clone().invert();
-      for (const [n, [part, color, home, body, x, y, z, ...r]] of CAD.inst.entries()) {
+      for (const [n, inst] of CAD.inst.entries()) {
+        if (!inst) continue;
+        const [part, color, home, body, x, y, z, ...r] = inst;
         const p = parts.find((q) => q.id === home),
           m = new THREE.Matrix4().set(r[0], r[1], r[2], x, r[3], r[4], r[5], y, r[6], r[7], r[8], z, 0, 0, 0, 1);
         activeModule = p;
@@ -3151,7 +3166,7 @@
     }
     const gateDrop = (sec) => clamp(sec / 0.3, 0, 1) ** 2;
     function drivePose(s) {
-      for (const { o, side, ratio } of driveSpin) o.rotation.x = ((side === "L" ? s.wl : s.wr) / 2.506) * ratio;
+      for (const { o, side, ratio, phase } of driveSpin) o.rotation.x = ((side === "L" ? s.wl : s.wr) / 2.506) * ratio + phase;
     }
     function resetFieldBags() {
       for (const b of fieldBags) {
